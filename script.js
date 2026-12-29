@@ -67,18 +67,19 @@
     ui.btnHudMenu.classList.toggle("hidden", mode !== "PLAYING");
 
     const labels = {
-      MENU: "PHASE 05 · MENU",
-      LEVEL_SELECT: "PHASE 05 · LEVELS",
-      INSTRUCTIONS: "PHASE 05 · BRIEFING",
-      EXIT: "PHASE 05 · STANDBY",
-      PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ACTIVE`,
+      MENU: "PHASE 06 · MENU",
+      LEVEL_SELECT: "PHASE 06 · LEVELS",
+      INSTRUCTIONS: "PHASE 06 · BRIEFING",
+      EXIT: "PHASE 06 · STANDBY",
+      PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${state.selectedLevel === 1 ? "TUTORIAL" : "ACTIVE"}`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 05";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 06";
 
     if (mode === "PLAYING") {
       resetPlayer();
       initSpectroscope(state.selectedLevel);
       initPolarityBlocks();
+      initElementalLock();
     }
   }
 
@@ -132,6 +133,10 @@
         if (e.code === "Digit1") spectro.activeBand = 0;
         if (e.code === "Digit2") spectro.activeBand = 1;
         if (e.code === "Digit3") spectro.activeBand = 2;
+        if (e.code === "KeyN" && levelState.complete) {
+          const next = state.selectedLevel < 6 ? state.selectedLevel + 1 : 1;
+          setMode("PLAYING", next);
+        }
       }
     });
 
@@ -456,15 +461,23 @@
   function initPolarityBlocks() {
     const cx = state.width / 2;
     const cy = state.height / 2 - 20;
-    const dx = Math.min(200, state.width * 0.2);
-    const dy = Math.min(90, state.height * 0.14);
 
-    polarityBlocks = [
-      { id: "P1", charge: 1, x: cx - dx, y: cy - dy, vx: 0, vy: 0, paired: false },
-      { id: "N1", charge: -1, x: cx - dx + 115, y: cy + dy, vx: 0, vy: 0, paired: false },
-      { id: "P2", charge: 1, x: cx + dx, y: cy + dy, vx: 0, vy: 0, paired: false },
-      { id: "N2", charge: -1, x: cx + dx - 115, y: cy - dy, vx: 0, vy: 0, paired: false },
-    ];
+    if (state.selectedLevel === 1) {
+      // Simple single-pair tutorial polarity puzzle
+      polarityBlocks = [
+        { id: "P1", charge: 1, x: cx - 120, y: cy + 10, vx: 0, vy: 0, paired: false },
+        { id: "N1", charge: -1, x: cx + 120, y: cy + 10, vx: 0, vy: 0, paired: false },
+      ];
+    } else {
+      const dx = Math.min(200, state.width * 0.2);
+      const dy = Math.min(90, state.height * 0.14);
+      polarityBlocks = [
+        { id: "P1", charge: 1, x: cx - dx, y: cy - dy, vx: 0, vy: 0, paired: false },
+        { id: "N1", charge: -1, x: cx - dx + 115, y: cy + dy, vx: 0, vy: 0, paired: false },
+        { id: "P2", charge: 1, x: cx + dx, y: cy + dy, vx: 0, vy: 0, paired: false },
+        { id: "N2", charge: -1, x: cx + dx - 115, y: cy - dy, vx: 0, vy: 0, paired: false },
+      ];
+    }
     energyBridges = [];
     draggedBlock = null;
   }
@@ -551,6 +564,37 @@
     }
   }
 
+  // ---- Level 1 Tutorial Room & Elemental Lock ----
+  const levelState = {
+    lock: { x: 0, y: 0, radius: 28, unlocked: false },
+    complete: false,
+  };
+
+  function initElementalLock() {
+    levelState.lock.x = state.width / 2;
+    levelState.lock.y = 112;
+    levelState.lock.unlocked = false;
+    levelState.complete = false;
+  }
+
+  function updateLevelState() {
+    levelState.lock.x = state.width / 2;
+    levelState.lock.y = 112;
+
+    const hasBridge = energyBridges.length > 0;
+    levelState.lock.unlocked = spectro.locked && hasBridge;
+
+    if (levelState.lock.unlocked && !levelState.complete) {
+      const dist = Math.hypot(
+        player.x - levelState.lock.x,
+        player.y - levelState.lock.y
+      );
+      if (dist <= player.radius + levelState.lock.radius + 8) {
+        levelState.complete = true;
+      }
+    }
+  }
+
   // ---- Update Step ----
   function update(dt) {
     state.time += dt;
@@ -558,6 +602,7 @@
       updatePlayer(dt);
       updateSpectroscope(dt);
       updatePolaritySystem(dt);
+      updateLevelState();
     }
   }
 
@@ -950,11 +995,132 @@
     }
   }
 
+  function drawElementalLockAndTutorial() {
+    const { x, y, radius, unlocked } = levelState.lock;
+
+    // Elemental lock portal
+    ctx.save();
+    ctx.translate(x, y);
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = unlocked
+      ? "rgba(52, 211, 153, 0.85)"
+      : "rgba(245, 158, 11, 0.55)";
+    ctx.lineWidth = unlocked ? 3 : 2;
+    ctx.setLineDash(unlocked ? [] : [6, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fillStyle = unlocked
+      ? "rgba(16, 185, 129, 0.25)"
+      : "rgba(45, 28, 10, 0.72)";
+    ctx.fill();
+
+    ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = unlocked ? "#34d399" : "#fbbf24";
+    ctx.fillText(unlocked ? "OPEN" : "LOCKED", 0, -2);
+    ctx.font = '600 8px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = "rgba(230, 242, 255, 0.75)";
+    ctx.fillText("LOCK A-01", 0, 10);
+    ctx.restore();
+
+    // Tutorial guide line in Level 1 when blocks aren't paired yet
+    if (
+      state.selectedLevel === 1 &&
+      energyBridges.length === 0 &&
+      polarityBlocks.length >= 2
+    ) {
+      const a = polarityBlocks[0];
+      const b = polarityBlocks[1];
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 7]);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "rgba(230, 242, 255, 0.65)";
+      ctx.textAlign = "center";
+      ctx.fillText("DRAG OR PUSH + AND − TOGETHER", (a.x + b.x) / 2, (a.y + b.y) / 2 - 14);
+      ctx.restore();
+    }
+
+    // Compact tutorial checklist card in Level 1
+    if (state.selectedLevel === 1) {
+      const bx = 20;
+      const by = 66;
+      const bw = 248;
+      const bh = 96;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 14, 24, 0.82)";
+      ctx.strokeStyle = "rgba(56, 232, 255, 0.28)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "#38e8ff";
+      ctx.textAlign = "left";
+      ctx.fillText("TUTORIAL · LEVEL 01", bx + 12, by + 18);
+
+      const steps = [
+        { done: spectro.locked, text: "Align spectroscope (100%)" },
+        { done: energyBridges.length > 0, text: "Pair + and − polarity blocks" },
+        { done: levelState.complete, text: "Enter unlocked LOCK A-01" },
+      ];
+
+      ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+      steps.forEach((s, i) => {
+        const sy = by + 40 + i * 20;
+        ctx.fillStyle = s.done ? "#34d399" : "#94a3b8";
+        ctx.fillText(`${s.done ? "✓" : "○"}  ${s.text}`, bx + 12, sy);
+      });
+      ctx.restore();
+    }
+
+    // Completion banner
+    if (levelState.complete) {
+      const cx = state.width / 2;
+      const cy = state.height / 2 - 30;
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 14, 24, 0.92)";
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(cx - 170, cy - 48, 340, 96, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#34d399";
+      ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`LEVEL ${String(state.selectedLevel).padStart(2, "0")} COMPLETE`, cx, cy - 12);
+
+      ctx.fillStyle = "#e6f2ff";
+      ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText("Press N for Next Level · ESC for Menu", cx, cy + 18);
+      ctx.restore();
+    }
+  }
+
   // ---- Render Step ----
   function render() {
     drawBackgroundGrid();
     if (state.mode === "PLAYING") {
       drawObstacles();
+      drawElementalLockAndTutorial();
       drawPolaritySystem();
       drawPlayer();
       drawSpectroscope();
