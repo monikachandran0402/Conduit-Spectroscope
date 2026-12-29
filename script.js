@@ -93,10 +93,10 @@
     }
 
     const labels = {
-      MENU: "PHASE 11 · MENU",
-      LEVEL_SELECT: "PHASE 11 · LEVELS",
-      INSTRUCTIONS: "PHASE 11 · BRIEFING",
-      EXIT: "PHASE 11 · STANDBY",
+      MENU: "PHASE 12 · MENU",
+      LEVEL_SELECT: "PHASE 12 · LEVELS",
+      INSTRUCTIONS: "PHASE 12 · BRIEFING",
+      EXIT: "PHASE 12 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
         state.selectedLevel === 1
           ? "TUTORIAL"
@@ -107,7 +107,7 @@
           : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 11";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 12";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -180,6 +180,10 @@
         if (e.code === "Digit1") spectro.activeBand = 0;
         if (e.code === "Digit2") spectro.activeBand = 1;
         if (e.code === "Digit3") spectro.activeBand = 2;
+        if (e.code === "Tab" && state.selectedLevel === 3) {
+          e.preventDefault();
+          selectSpectroTarget((spectro.activeTargetIdx + 1) % 3);
+        }
         if (e.code === "KeyR") {
           setMode("PLAYING", state.selectedLevel);
         }
@@ -213,6 +217,16 @@
     canvas.addEventListener("pointerdown", () => {
       state.input.mouse.down = true;
       if (state.mode === "PLAYING") {
+        // Click a target lock in Level 3 to tune its absorption pattern
+        if (state.selectedLevel === 3) {
+          for (let i = 0; i < levelState.targets.length; i++) {
+            const tgt = levelState.targets[i];
+            if (Math.hypot(state.input.mouse.x - tgt.x, state.input.mouse.y - tgt.y) <= tgt.radius + 8) {
+              selectSpectroTarget(i);
+              return;
+            }
+          }
+        }
         tryStartSpectroDrag(state.input.mouse.x, state.input.mouse.y);
         if (!spectro.dragging) {
           tryStartBlockDrag(state.input.mouse.x, state.input.mouse.y);
@@ -424,6 +438,7 @@
   // ---- Plasma Spectroscope ----
   const spectro = {
     activeBand: 0,
+    activeTargetIdx: 0,
     dragging: false,
     tolerance: 0.028,
     matchScore: 0,
@@ -432,11 +447,29 @@
     rect: { x: 0, y: 0, w: 0, h: 0 },
   };
 
+  const TARGET_PATTERNS = [
+    [0.16, 0.44, 0.72], // LOCK A-01
+    [0.28, 0.56, 0.84], // LOCK B-02
+    [0.12, 0.62, 0.90], // LOCK C-03
+  ];
+
+  function selectSpectroTarget(idx) {
+    if (state.selectedLevel !== 3) return;
+    spectro.activeTargetIdx = idx % TARGET_PATTERNS.length;
+    const pat = TARGET_PATTERNS[spectro.activeTargetIdx];
+    spectro.bands.forEach((b, i) => {
+      b.target = pat[i];
+      b.matched = false;
+    });
+    spectro.locked = false;
+    showFeedback(`TUNING ${levelState.targets[spectro.activeTargetIdx]?.label || "TARGET"}`, "#38e8ff", 1.8);
+  }
+
   function initSpectroscope(level) {
     const presets = [
       [0.2, 0.52, 0.82],
       [0.14, 0.44, 0.76],
-      [0.28, 0.58, 0.88],
+      TARGET_PATTERNS[0],
       [0.18, 0.49, 0.71],
       [0.33, 0.62, 0.9],
       [0.12, 0.39, 0.84],
@@ -444,6 +477,7 @@
     const targets = presets[(level - 1) % presets.length];
 
     spectro.activeBand = 0;
+    spectro.activeTargetIdx = 0;
     spectro.dragging = false;
     spectro.locked = false;
     spectro.matchScore = 0;
@@ -667,13 +701,13 @@
     } else if (state.selectedLevel === 3) {
       const offX = Math.min(220, state.width * 0.24);
       levelState.targets = [
-        { x: state.width / 2 - offX, y: 112, radius: 25, label: "LOCK A-01" },
-        { x: state.width / 2, y: 112, radius: 25, label: "LOCK B-02" },
-        { x: state.width / 2 + offX, y: 112, radius: 25, label: "LOCK C-03" },
+        { x: state.width / 2 - offX, y: 112, radius: 25, label: "LOCK A-01", tuned: false },
+        { x: state.width / 2, y: 112, radius: 25, label: "LOCK B-02", tuned: false },
+        { x: state.width / 2 + offX, y: 112, radius: 25, label: "LOCK C-03", tuned: false },
       ];
     } else {
       levelState.targets = [
-        { x: state.width / 2, y: 112, radius: 28, label: "LOCK A-01" },
+        { x: state.width / 2, y: 112, radius: 28, label: "LOCK A-01", tuned: false },
       ];
     }
   }
@@ -681,7 +715,22 @@
   function updateLevelState() {
     const requiredBridges = state.selectedLevel === 3 ? 3 : state.selectedLevel === 2 ? 2 : 1;
     const hasBridges = energyBridges.length >= requiredBridges;
-    levelState.lock.unlocked = spectro.locked && hasBridges;
+
+    if (state.selectedLevel === 3) {
+      const activeTgt = levelState.targets[spectro.activeTargetIdx];
+      if (spectro.locked && activeTgt && !activeTgt.tuned) {
+        activeTgt.tuned = true;
+        showFeedback(`${activeTgt.label} SPECTRUM LOCKED!`, "#34d399", 2.0);
+        const nextIdx = levelState.targets.findIndex((t) => !t.tuned);
+        if (nextIdx !== -1) {
+          selectSpectroTarget(nextIdx);
+        }
+      }
+      const allTuned = levelState.targets.every((t) => t.tuned);
+      levelState.lock.unlocked = allTuned && hasBridges;
+    } else {
+      levelState.lock.unlocked = spectro.locked && hasBridges;
+    }
 
     if (state.selectedLevel === 2) {
       const offX = Math.min(190, state.width * 0.2);
