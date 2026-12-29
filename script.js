@@ -93,10 +93,10 @@
     }
 
     const labels = {
-      MENU: "PHASE 15 · MENU",
-      LEVEL_SELECT: "PHASE 15 · LEVELS",
-      INSTRUCTIONS: "PHASE 15 · BRIEFING",
-      EXIT: "PHASE 15 · STANDBY",
+      MENU: "PHASE 16 · MENU",
+      LEVEL_SELECT: "PHASE 16 · LEVELS",
+      INSTRUCTIONS: "PHASE 16 · BRIEFING",
+      EXIT: "PHASE 16 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
         state.selectedLevel === 1
           ? "TUTORIAL"
@@ -104,10 +104,12 @@
           ? "SPLIT LANES"
           : state.selectedLevel === 3
           ? "PLASMA NETWORK"
+          : state.selectedLevel === 4
+          ? "REACTOR OVERLOAD"
           : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 15";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 16";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -282,6 +284,15 @@
         { x: cx + spreadX - 36, y: cy - 44, w: 72, h: 36, label: "SUB-E" },
         { x: cx - spreadX - 24, y: cy + spreadY - 60, w: 48, h: 48, label: "N-01" },
         { x: cx + spreadX - 24, y: cy + spreadY - 60, w: 48, h: 48, label: "N-02" },
+      ];
+    } else if (state.selectedLevel === 4) {
+      // Reactor Overload chamber with multiple spectroscope assemblies
+      obstacles = [
+        { x: cx - 52, y: cy - 34, w: 104, h: 68, label: "REACTOR" },
+        { x: cx - spreadX - 42, y: cy - 38, w: 84, h: 44, label: "COIL-W" },
+        { x: cx + spreadX - 42, y: cy - 38, w: 84, h: 44, label: "COIL-E" },
+        { x: cx - 110, y: cy + spreadY - 58, w: 76, h: 34, label: "SPEC-1" },
+        { x: cx + 34, y: cy + spreadY - 58, w: 76, h: 34, label: "SPEC-2" },
       ];
     } else {
       obstacles = [
@@ -717,7 +728,7 @@
         { x: state.width / 2 - offX, y: 112, radius: 26, label: "LOCK A-01" },
         { x: state.width / 2 + offX, y: 112, radius: 26, label: "LOCK B-02" },
       ];
-    } else if (state.selectedLevel === 3) {
+    } else if (state.selectedLevel === 3 || state.selectedLevel === 4) {
       const offX = Math.min(220, state.width * 0.24);
       levelState.targets = [
         { x: state.width / 2 - offX, y: 112, radius: 25, label: "LOCK A-01", tuned: false },
