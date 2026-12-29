@@ -67,13 +67,15 @@
     ui.btnHudMenu.classList.toggle("hidden", mode !== "PLAYING");
 
     const labels = {
-      MENU: "PHASE 07 · MENU",
-      LEVEL_SELECT: "PHASE 07 · LEVELS",
-      INSTRUCTIONS: "PHASE 07 · BRIEFING",
-      EXIT: "PHASE 07 · STANDBY",
-      PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${state.selectedLevel === 1 ? "TUTORIAL" : "ACTIVE"}`,
+      MENU: "PHASE 08 · MENU",
+      LEVEL_SELECT: "PHASE 08 · LEVELS",
+      INSTRUCTIONS: "PHASE 08 · BRIEFING",
+      EXIT: "PHASE 08 · STANDBY",
+      PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
+        state.selectedLevel === 1 ? "TUTORIAL" : state.selectedLevel === 2 ? "SPLIT LANES" : "ACTIVE"
+      }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 07";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 08";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -81,7 +83,13 @@
       initPolarityBlocks();
       initElementalLock();
       initVoltageSurges();
-      showFeedback("AVOID ACTIVE VOLTAGE SURGES · PAIR + AND − BLOCKS", "#38e8ff", 4.0);
+      showFeedback(
+        state.selectedLevel === 2
+          ? "LEVEL 02: LOCK SPECTRUM & BUILD 2 BRIDGES ACROSS SPLIT LANES"
+          : "AVOID ACTIVE VOLTAGE SURGES · PAIR + AND − BLOCKS",
+        "#38e8ff",
+        4.0
+      );
     }
   }
 
@@ -204,13 +212,23 @@
     const spreadX = Math.min(260, state.width * 0.24);
     const spreadY = Math.min(160, state.height * 0.22);
 
-    obstacles = [
-      { x: cx - spreadX - 50, y: cy - spreadY - 22, w: 100, h: 44, label: "C-01" },
-      { x: cx + spreadX - 50, y: cy - spreadY - 22, w: 100, h: 44, label: "C-02" },
-      { x: cx - spreadX - 24, y: cy + spreadY - 40, w: 48, h: 80, label: "C-03" },
-      { x: cx + spreadX - 24, y: cy + spreadY - 40, w: 48, h: 80, label: "C-04" },
-      { x: cx - 36, y: cy - 36, w: 72, h: 72, label: "CORE" },
-    ];
+    if (state.selectedLevel === 2) {
+      // Split conduit lanes with central divider wall
+      obstacles = [
+        { x: cx - 18, y: cy - spreadY - 12, w: 36, h: 120, label: "LANE" },
+        { x: cx - 18, y: cy + 28, w: 36, h: 100, label: "WALL" },
+        { x: cx - spreadX - 40, y: cy - 22, w: 80, h: 44, label: "L-01" },
+        { x: cx + spreadX - 40, y: cy - 22, w: 80, h: 44, label: "R-02" },
+      ];
+    } else {
+      obstacles = [
+        { x: cx - spreadX - 50, y: cy - spreadY - 22, w: 100, h: 44, label: "C-01" },
+        { x: cx + spreadX - 50, y: cy - spreadY - 22, w: 100, h: 44, label: "C-02" },
+        { x: cx - spreadX - 24, y: cy + spreadY - 40, w: 48, h: 80, label: "C-03" },
+        { x: cx + spreadX - 24, y: cy + spreadY - 40, w: 48, h: 80, label: "C-04" },
+        { x: cx - 36, y: cy - 36, w: 72, h: 72, label: "CORE" },
+      ];
+    }
   }
 
   function resetPlayer() {
@@ -566,9 +584,10 @@
     }
   }
 
-  // ---- Level 1 Tutorial Room & Elemental Lock ----
+  // ---- Level Tutorial / Targets & Elemental Locks ----
   const levelState = {
     lock: { x: 0, y: 0, radius: 28, unlocked: false },
+    targets: [],
     complete: false,
   };
 
@@ -577,22 +596,43 @@
     levelState.lock.y = 112;
     levelState.lock.unlocked = false;
     levelState.complete = false;
+
+    if (state.selectedLevel === 2) {
+      const offX = Math.min(190, state.width * 0.2);
+      levelState.targets = [
+        { x: state.width / 2 - offX, y: 112, radius: 26, label: "LOCK A-01" },
+        { x: state.width / 2 + offX, y: 112, radius: 26, label: "LOCK B-02" },
+      ];
+    } else {
+      levelState.targets = [
+        { x: state.width / 2, y: 112, radius: 28, label: "LOCK A-01" },
+      ];
+    }
   }
 
   function updateLevelState() {
-    levelState.lock.x = state.width / 2;
-    levelState.lock.y = 112;
+    const requiredBridges = state.selectedLevel === 2 ? 2 : 1;
+    const hasBridges = energyBridges.length >= requiredBridges;
+    levelState.lock.unlocked = spectro.locked && hasBridges;
 
-    const hasBridge = energyBridges.length > 0;
-    levelState.lock.unlocked = spectro.locked && hasBridge;
+    if (state.selectedLevel === 2) {
+      const offX = Math.min(190, state.width * 0.2);
+      levelState.targets[0].x = state.width / 2 - offX;
+      levelState.targets[0].y = 112;
+      levelState.targets[1].x = state.width / 2 + offX;
+      levelState.targets[1].y = 112;
+    } else {
+      levelState.targets[0].x = state.width / 2;
+      levelState.targets[0].y = 112;
+    }
 
     if (levelState.lock.unlocked && !levelState.complete) {
-      const dist = Math.hypot(
-        player.x - levelState.lock.x,
-        player.y - levelState.lock.y
-      );
-      if (dist <= player.radius + levelState.lock.radius + 8) {
-        levelState.complete = true;
+      for (const tgt of levelState.targets) {
+        const dist = Math.hypot(player.x - tgt.x, player.y - tgt.y);
+        if (dist <= player.radius + tgt.radius + 8) {
+          levelState.complete = true;
+          break;
+        }
       }
     }
   }
@@ -617,17 +657,41 @@
     const spreadX = Math.min(260, state.width * 0.24);
     const spreadY = Math.min(160, state.height * 0.22);
 
-    voltageSurges = [
-      {
-        x1: cx - spreadX + 50,
-        y1: cy - spreadY,
-        x2: cx + spreadX - 50,
-        y2: cy - spreadY,
-        cycle: 4.0,
-        offset: 0.0,
-        phase: "IDLE", // IDLE | WARN | ACTIVE
-      },
-    ];
+    if (state.selectedLevel === 2) {
+      // Offset dual-lane voltage surges
+      voltageSurges = [
+        {
+          x1: cx - spreadX + 40,
+          y1: cy - 68,
+          x2: cx - 18,
+          y2: cy - 68,
+          cycle: 3.8,
+          offset: 0.0,
+          phase: "IDLE",
+        },
+        {
+          x1: cx + 18,
+          y1: cy - 68,
+          x2: cx + spreadX - 40,
+          y2: cy - 68,
+          cycle: 3.8,
+          offset: 1.9,
+          phase: "IDLE",
+        },
+      ];
+    } else {
+      voltageSurges = [
+        {
+          x1: cx - spreadX + 50,
+          y1: cy - spreadY,
+          x2: cx + spreadX - 50,
+          y2: cy - spreadY,
+          cycle: 4.0,
+          offset: 0.0,
+          phase: "IDLE", // IDLE | WARN | ACTIVE
+        },
+      ];
+    }
   }
 
   function distPointToSegment(px, py, x1, y1, x2, y2) {
@@ -1070,38 +1134,40 @@
   }
 
   function drawElementalLockAndTutorial() {
-    const { x, y, radius, unlocked } = levelState.lock;
+    const unlocked = levelState.lock.unlocked;
 
-    // Elemental lock portal
-    ctx.save();
-    ctx.translate(x, y);
+    // Draw all elemental lock portals for this level
+    for (const tgt of levelState.targets) {
+      ctx.save();
+      ctx.translate(tgt.x, tgt.y);
 
-    ctx.beginPath();
-    ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
-    ctx.strokeStyle = unlocked
-      ? "rgba(52, 211, 153, 0.85)"
-      : "rgba(245, 158, 11, 0.55)";
-    ctx.lineWidth = unlocked ? 3 : 2;
-    ctx.setLineDash(unlocked ? [] : [6, 5]);
-    ctx.stroke();
-    ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(0, 0, tgt.radius + 6, 0, Math.PI * 2);
+      ctx.strokeStyle = unlocked
+        ? "rgba(52, 211, 153, 0.85)"
+        : "rgba(245, 158, 11, 0.55)";
+      ctx.lineWidth = unlocked ? 3 : 2;
+      ctx.setLineDash(unlocked ? [] : [6, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.fillStyle = unlocked
-      ? "rgba(16, 185, 129, 0.25)"
-      : "rgba(45, 28, 10, 0.72)";
-    ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, tgt.radius, 0, Math.PI * 2);
+      ctx.fillStyle = unlocked
+        ? "rgba(16, 185, 129, 0.25)"
+        : "rgba(45, 28, 10, 0.72)";
+      ctx.fill();
 
-    ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = unlocked ? "#34d399" : "#fbbf24";
-    ctx.fillText(unlocked ? "OPEN" : "LOCKED", 0, -2);
-    ctx.font = '600 8px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = "rgba(230, 242, 255, 0.75)";
-    ctx.fillText("LOCK A-01", 0, 10);
-    ctx.restore();
+      ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = unlocked ? "#34d399" : "#fbbf24";
+      ctx.fillText(unlocked ? "OPEN" : "LOCKED", 0, -2);
+      ctx.font = '600 8px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "rgba(230, 242, 255, 0.75)";
+      ctx.fillText(tgt.label, 0, 10);
+      ctx.restore();
+    }
 
     // Tutorial guide line in Level 1 when blocks aren't paired yet
     if (
