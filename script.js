@@ -93,10 +93,10 @@
     }
 
     const labels = {
-      MENU: "PHASE 14 · MENU",
-      LEVEL_SELECT: "PHASE 14 · LEVELS",
-      INSTRUCTIONS: "PHASE 14 · BRIEFING",
-      EXIT: "PHASE 14 · STANDBY",
+      MENU: "PHASE 15 · MENU",
+      LEVEL_SELECT: "PHASE 15 · LEVELS",
+      INSTRUCTIONS: "PHASE 15 · BRIEFING",
+      EXIT: "PHASE 15 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
         state.selectedLevel === 1
           ? "TUTORIAL"
@@ -107,7 +107,7 @@
           : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 14";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 15";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -746,7 +746,8 @@
         }
       }
       const allTuned = levelState.targets.every((t) => t.tuned);
-      levelState.lock.unlocked = allTuned && hasBridges;
+      const allRelaysActive = bridgePoints.length > 0 && bridgePoints.every((bp) => bp.active);
+      levelState.lock.unlocked = allTuned && hasBridges && allRelaysActive;
     } else {
       levelState.lock.unlocked = spectro.locked && hasBridges;
     }
@@ -835,6 +836,37 @@
           y2: cy - 68,
           cycle: 2.6,
           offset: 1.3,
+          phase: "IDLE",
+        },
+      ];
+    } else if (state.selectedLevel === 3) {
+      // Final challenge: 3 fast staggered substation voltage surges
+      voltageSurges = [
+        {
+          x1: cx - spreadX + 36,
+          y1: cy - 64,
+          x2: cx - 44,
+          y2: cy - 64,
+          cycle: 2.2,
+          offset: 0.0,
+          phase: "IDLE",
+        },
+        {
+          x1: cx - 44,
+          y1: cy - 90,
+          x2: cx + 44,
+          y2: cy - 90,
+          cycle: 2.2,
+          offset: 0.73,
+          phase: "IDLE",
+        },
+        {
+          x1: cx + 44,
+          y1: cy - 64,
+          x2: cx + spreadX - 36,
+          y2: cy - 64,
+          cycle: 2.2,
+          offset: 1.46,
           phase: "IDLE",
         },
       ];
