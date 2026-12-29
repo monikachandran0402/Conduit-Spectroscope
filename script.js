@@ -76,6 +76,63 @@
     }
   }
 
+  // ---- Synthesized Web Audio SFX ----
+  let audioCtx = null;
+
+  function playSfx(type) {
+    try {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (type === "click") {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(760, now + 0.06);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.start(now);
+        osc.stop(now + 0.08);
+      } else if (type === "lock") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.16);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      } else if (type === "hit") {
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(65, now + 0.16);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      } else if (type === "win") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.setValueAtTime(659.25, now + 0.1);
+        osc.frequency.setValueAtTime(783.99, now + 0.2);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.start(now);
+        osc.stop(now + 0.46);
+      }
+    } catch {
+      // Ignore audio errors if blocked by browser autoplay policy
+    }
+  }
+
   // ---- Screen Management ----
   function setMode(mode, level = state.selectedLevel) {
     state.mode = mode;
@@ -93,10 +150,10 @@
     }
 
     const labels = {
-      MENU: "PHASE 19 · MENU",
-      LEVEL_SELECT: "PHASE 19 · LEVELS",
-      INSTRUCTIONS: "PHASE 19 · BRIEFING",
-      EXIT: "PHASE 19 · STANDBY",
+      MENU: "CONDUIT · v1.0",
+      LEVEL_SELECT: "SECTOR SELECT",
+      INSTRUCTIONS: "BRIEFING",
+      EXIT: "STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
         state.selectedLevel === 1
           ? "TUTORIAL"
@@ -109,7 +166,7 @@
           : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 19";
+    ui.hudPhase.textContent = labels[mode] || "CONDUIT · v1.0";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -129,12 +186,12 @@
   }
 
   function bindMenu() {
-    ui.btnPlay.addEventListener("click", () => setMode("PLAYING", state.selectedLevel));
-    ui.btnLevels.addEventListener("click", () => setMode("LEVEL_SELECT"));
-    ui.btnInstructions.addEventListener("click", () => setMode("INSTRUCTIONS"));
-    ui.btnExit.addEventListener("click", () => setMode("EXIT"));
-    ui.btnHudMenu.addEventListener("click", () => setMode("MENU"));
-    ui.btnHudRestart.addEventListener("click", () => setMode("PLAYING", state.selectedLevel));
+    ui.btnPlay.addEventListener("click", () => { playSfx("click"); setMode("PLAYING", state.selectedLevel); });
+    ui.btnLevels.addEventListener("click", () => { playSfx("click"); setMode("LEVEL_SELECT"); });
+    ui.btnInstructions.addEventListener("click", () => { playSfx("click"); setMode("INSTRUCTIONS"); });
+    ui.btnExit.addEventListener("click", () => { playSfx("click"); setMode("EXIT"); });
+    ui.btnHudMenu.addEventListener("click", () => { playSfx("click"); setMode("MENU"); });
+    ui.btnHudRestart.addEventListener("click", () => { playSfx("click"); setMode("PLAYING", state.selectedLevel); });
 
     ui.backButtons.forEach((btn) => {
       btn.addEventListener("click", () => setMode("MENU"));
