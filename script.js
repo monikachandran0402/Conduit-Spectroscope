@@ -93,10 +93,10 @@
     }
 
     const labels = {
-      MENU: "PHASE 18 · MENU",
-      LEVEL_SELECT: "PHASE 18 · LEVELS",
-      INSTRUCTIONS: "PHASE 18 · BRIEFING",
-      EXIT: "PHASE 18 · STANDBY",
+      MENU: "PHASE 19 · MENU",
+      LEVEL_SELECT: "PHASE 19 · LEVELS",
+      INSTRUCTIONS: "PHASE 19 · BRIEFING",
+      EXIT: "PHASE 19 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
         state.selectedLevel === 1
           ? "TUTORIAL"
@@ -109,7 +109,7 @@
           : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 18";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 19";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -897,6 +897,14 @@
           offset: 1.46,
           phase: "IDLE",
         },
+      ];
+    } else if (state.selectedLevel >= 4) {
+      // Reactor Overload: 4 frequent voltage surges (1.8s cycle)
+      voltageSurges = [
+        { x1: cx - spreadX + 32, y1: cy - 72, x2: cx - 52, y2: cy - 72, cycle: 1.8, offset: 0.0, phase: "IDLE" },
+        { x1: cx + 52, y1: cy - 72, x2: cx + spreadX - 32, y2: cy - 72, cycle: 1.8, offset: 0.45, phase: "IDLE" },
+        { x1: cx - 52, y1: cy - 102, x2: cx + 52, y2: cy - 102, cycle: 1.8, offset: 0.9, phase: "IDLE" },
+        { x1: cx - 120, y1: cy + 56, x2: cx + 120, y2: cy + 56, cycle: 1.8, offset: 1.35, phase: "IDLE" },
       ];
     } else {
       voltageSurges = [
