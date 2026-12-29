@@ -67,19 +67,21 @@
     ui.btnHudMenu.classList.toggle("hidden", mode !== "PLAYING");
 
     const labels = {
-      MENU: "PHASE 06 · MENU",
-      LEVEL_SELECT: "PHASE 06 · LEVELS",
-      INSTRUCTIONS: "PHASE 06 · BRIEFING",
-      EXIT: "PHASE 06 · STANDBY",
+      MENU: "PHASE 07 · MENU",
+      LEVEL_SELECT: "PHASE 07 · LEVELS",
+      INSTRUCTIONS: "PHASE 07 · BRIEFING",
+      EXIT: "PHASE 07 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${state.selectedLevel === 1 ? "TUTORIAL" : "ACTIVE"}`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 06";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 07";
 
     if (mode === "PLAYING") {
       resetPlayer();
       initSpectroscope(state.selectedLevel);
       initPolarityBlocks();
       initElementalLock();
+      initVoltageSurges();
+      showFeedback("AVOID ACTIVE VOLTAGE SURGES · PAIR + AND − BLOCKS", "#38e8ff", 4.0);
     }
   }
 
@@ -595,6 +597,77 @@
     }
   }
 
+  // ---- Voltage Surges & Player Feedback ----
+  let voltageSurges = [];
+  const feedback = {
+    text: "",
+    color: "#38e8ff",
+    timer: 0,
+  };
+
+  function showFeedback(text, color = "#38e8ff", duration = 2.2) {
+    feedback.text = text;
+    feedback.color = color;
+    feedback.timer = duration;
+  }
+
+  function initVoltageSurges() {
+    const cx = state.width / 2;
+    const cy = state.height / 2;
+    const spreadX = Math.min(260, state.width * 0.24);
+    const spreadY = Math.min(160, state.height * 0.22);
+
+    voltageSurges = [
+      {
+        x1: cx - spreadX + 50,
+        y1: cy - spreadY,
+        x2: cx + spreadX - 50,
+        y2: cy - spreadY,
+        cycle: 4.0,
+        offset: 0.0,
+        phase: "IDLE", // IDLE | WARN | ACTIVE
+      },
+    ];
+  }
+
+  function distPointToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 0.0001) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function updateVoltageSurges(dt) {
+    if (feedback.timer > 0) {
+      feedback.timer = Math.max(0, feedback.timer - dt);
+    }
+
+    for (const s of voltageSurges) {
+      const t = (state.time + s.offset) % s.cycle;
+      if (t < 1.8) {
+        s.phase = "IDLE";
+      } else if (t < 2.8) {
+        s.phase = "WARN";
+      } else {
+        s.phase = "ACTIVE";
+      }
+
+      if (s.phase === "ACTIVE") {
+        const d = distPointToSegment(player.x, player.y, s.x1, s.y1, s.x2, s.y2);
+        if (d < player.radius + 8) {
+          // Push player safely away from the arc
+          const pushDir = player.y >= s.y1 ? 1 : -1;
+          player.vy = pushDir * 280;
+          player.y += pushDir * 12;
+          player.collisionFlash = 0.35;
+          showFeedback("VOLTAGE SURGE HIT! WAIT FOR SAFE WINDOW", "#ff5c7c", 2.0);
+        }
+      }
+    }
+  }
+
   // ---- Update Step ----
   function update(dt) {
     state.time += dt;
@@ -602,6 +675,7 @@
       updatePlayer(dt);
       updateSpectroscope(dt);
       updatePolaritySystem(dt);
+      updateVoltageSurges(dt);
       updateLevelState();
     }
   }
@@ -1115,11 +1189,89 @@
     }
   }
 
+  function drawVoltageSurges() {
+    for (const s of voltageSurges) {
+      ctx.save();
+      if (s.phase === "IDLE") {
+        ctx.strokeStyle = "rgba(56, 232, 255, 0.2)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 8]);
+        ctx.beginPath();
+        ctx.moveTo(s.x1, s.y1);
+        ctx.lineTo(s.x2, s.y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (s.phase === "WARN") {
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.45 + Math.sin(state.time * 18) * 0.25})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(s.x1, s.y1);
+        ctx.lineTo(s.x2, s.y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = "#fbbf24";
+        ctx.textAlign = "center";
+        ctx.fillText("⚠ SURGE CHARGING", (s.x1 + s.x2) / 2, s.y1 - 12);
+      } else {
+        // Active jagged electric arc
+        ctx.shadowColor = "#ff5c7c";
+        ctx.shadowBlur = 16;
+        ctx.strokeStyle = "#ff5c7c";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        const segs = 12;
+        for (let i = 0; i <= segs; i++) {
+          const frac = i / segs;
+          const ax = s.x1 + (s.x2 - s.x1) * frac;
+          const jitter = i === 0 || i === segs ? 0 : Math.sin(state.time * 55 + i * 7.3) * 8;
+          const ay = s.y1 + (s.y2 - s.y1) * frac + jitter;
+          if (i === 0) ctx.moveTo(ax, ay);
+          else ctx.lineTo(ax, ay);
+        }
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = "#ff5c7c";
+        ctx.textAlign = "center";
+        ctx.fillText("⚡ ACTIVE SURGE", (s.x1 + s.x2) / 2, s.y1 - 14);
+      }
+      ctx.restore();
+    }
+
+    // Floating feedback toast banner
+    if (feedback.timer > 0 && feedback.text) {
+      const cx = state.width / 2;
+      const by = 166;
+      const alpha = Math.min(1, feedback.timer);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      const tw = ctx.measureText(feedback.text).width + 28;
+      ctx.fillStyle = "rgba(8, 14, 24, 0.9)";
+      ctx.strokeStyle = feedback.color;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.roundRect(cx - tw / 2, by - 14, tw, 28, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = feedback.color;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(feedback.text, cx, by);
+      ctx.restore();
+    }
+  }
+
   // ---- Render Step ----
   function render() {
     drawBackgroundGrid();
     if (state.mode === "PLAYING") {
       drawObstacles();
+      drawVoltageSurges();
       drawElementalLockAndTutorial();
       drawPolaritySystem();
       drawPlayer();
