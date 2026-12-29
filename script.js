@@ -67,16 +67,17 @@
     ui.btnHudMenu.classList.toggle("hidden", mode !== "PLAYING");
 
     const labels = {
-      MENU: "PHASE 03 · MENU",
-      LEVEL_SELECT: "PHASE 03 · LEVELS",
-      INSTRUCTIONS: "PHASE 03 · BRIEFING",
-      EXIT: "PHASE 03 · STANDBY",
+      MENU: "PHASE 04 · MENU",
+      LEVEL_SELECT: "PHASE 04 · LEVELS",
+      INSTRUCTIONS: "PHASE 04 · BRIEFING",
+      EXIT: "PHASE 04 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ACTIVE`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 03";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 04";
 
     if (mode === "PLAYING") {
       resetPlayer();
+      initSpectroscope(state.selectedLevel);
     }
   }
 
@@ -126,6 +127,11 @@
       if (e.code === "Escape" && state.mode !== "MENU") {
         setMode("MENU");
       }
+      if (state.mode === "PLAYING") {
+        if (e.code === "Digit1") spectro.activeBand = 0;
+        if (e.code === "Digit2") spectro.activeBand = 1;
+        if (e.code === "Digit3") spectro.activeBand = 2;
+      }
     });
 
     window.addEventListener("keyup", (e) => {
@@ -136,14 +142,22 @@
       const rect = canvas.getBoundingClientRect();
       state.input.mouse.x = e.clientX - rect.left;
       state.input.mouse.y = e.clientY - rect.top;
+
+      if (state.mode === "PLAYING" && spectro.dragging) {
+        dragSpectroBand(state.input.mouse.x);
+      }
     });
 
     canvas.addEventListener("pointerdown", () => {
       state.input.mouse.down = true;
+      if (state.mode === "PLAYING") {
+        tryStartSpectroDrag(state.input.mouse.x, state.input.mouse.y);
+      }
     });
 
     window.addEventListener("pointerup", () => {
       state.input.mouse.down = false;
+      spectro.dragging = false;
     });
   }
 
@@ -322,11 +336,108 @@
     }
   }
 
+  // ---- Plasma Spectroscope ----
+  const spectro = {
+    activeBand: 0,
+    dragging: false,
+    tolerance: 0.028,
+    matchScore: 0,
+    locked: false,
+    bands: [],
+    rect: { x: 0, y: 0, w: 0, h: 0 },
+  };
+
+  function initSpectroscope(level) {
+    const presets = [
+      [0.2, 0.52, 0.82],
+      [0.14, 0.44, 0.76],
+      [0.28, 0.58, 0.88],
+      [0.18, 0.49, 0.71],
+      [0.33, 0.62, 0.9],
+      [0.12, 0.39, 0.84],
+    ];
+    const targets = presets[(level - 1) % presets.length];
+
+    spectro.activeBand = 0;
+    spectro.dragging = false;
+    spectro.locked = false;
+    spectro.matchScore = 0;
+    spectro.bands = [
+      { id: 1, name: "H-α", color: "#ff5c7c", value: 0.1, target: targets[0], matched: false },
+      { id: 2, name: "O-III", color: "#38e8ff", value: 0.35, target: targets[1], matched: false },
+      { id: 3, name: "H-β", color: "#a78bfa", value: 0.65, target: targets[2], matched: false },
+    ];
+    layoutSpectroscope();
+  }
+
+  function layoutSpectroscope() {
+    const w = Math.min(620, Math.max(280, state.width - 80));
+    const h = 48;
+    const x = (state.width - w) / 2;
+    const y = state.height - h - 26;
+    spectro.rect = { x, y, w, h };
+  }
+
+  function tryStartSpectroDrag(mx, my) {
+    const { x, y, w, h } = spectro.rect;
+    if (mx < x - 10 || mx > x + w + 10 || my < y - 16 || my > y + h + 16) return;
+
+    const norm = Math.max(0, Math.min(1, (mx - x) / w));
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    spectro.bands.forEach((b, i) => {
+      const d = Math.abs(b.value - norm);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    });
+    spectro.activeBand = bestIdx;
+    spectro.dragging = true;
+    spectro.bands[bestIdx].value = norm;
+  }
+
+  function dragSpectroBand(mx) {
+    const { x, w } = spectro.rect;
+    const norm = Math.max(0, Math.min(1, (mx - x) / w));
+    spectro.bands[spectro.activeBand].value = norm;
+  }
+
+  function updateSpectroscope(dt) {
+    layoutSpectroscope();
+
+    // Keyboard fine-tuning for active band
+    const band = spectro.bands[spectro.activeBand];
+    if (band) {
+      const tuneSpeed = state.input.keys.has("ShiftLeft") || state.input.keys.has("ShiftRight") ? 0.14 : 0.38;
+      if (state.input.keys.has("KeyQ") || state.input.keys.has("BracketLeft")) {
+        band.value = Math.max(0, band.value - tuneSpeed * dt);
+      }
+      if (state.input.keys.has("KeyE") || state.input.keys.has("BracketRight")) {
+        band.value = Math.min(1, band.value + tuneSpeed * dt);
+      }
+    }
+
+    // Evaluate absorption line matching
+    let totalScore = 0;
+    let matchedCount = 0;
+    for (const b of spectro.bands) {
+      const err = Math.abs(b.value - b.target);
+      b.matched = err <= spectro.tolerance;
+      if (b.matched) matchedCount += 1;
+      totalScore += Math.max(0, 1 - err / 0.35);
+    }
+
+    spectro.matchScore = Math.round((totalScore / spectro.bands.length) * 100);
+    spectro.locked = matchedCount === spectro.bands.length;
+  }
+
   // ---- Update Step ----
   function update(dt) {
     state.time += dt;
     if (state.mode === "PLAYING") {
       updatePlayer(dt);
+      updateSpectroscope(dt);
     }
   }
 
@@ -507,12 +618,143 @@
     ctx.restore();
   }
 
+  function drawSpectroscope() {
+    const { x, y, w, h } = spectro.rect;
+
+    ctx.save();
+
+    // Outer glass container
+    ctx.fillStyle = "rgba(8, 14, 24, 0.88)";
+    ctx.strokeStyle = spectro.locked
+      ? "rgba(52, 211, 153, 0.85)"
+      : "rgba(56, 232, 255, 0.38)";
+    ctx.lineWidth = spectro.locked ? 2 : 1.25;
+    ctx.beginPath();
+    ctx.roundRect(x - 16, y - 34, w + 32, h + 48, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Header label
+    ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#84a0bd";
+    ctx.fillText("PLASMA SPECTROSCOPE  [1/2/3 SELECT · Q/E OR DRAG]", x - 2, y - 16);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = spectro.locked ? "#34d399" : "#38e8ff";
+    ctx.fillText(
+      spectro.locked ? "SPECTRUM LOCKED · 100%" : `RESONANCE ${spectro.matchScore}%`,
+      x + w + 2,
+      y - 16
+    );
+
+    // Spectrum plasma bar background
+    const grad = ctx.createLinearGradient(x, y, x + w, y);
+    grad.addColorStop(0.0, "#7f1d1d");
+    grad.addColorStop(0.18, "#dc2626");
+    grad.addColorStop(0.34, "#f59e0b");
+    grad.addColorStop(0.5, "#10b981");
+    grad.addColorStop(0.66, "#06b6d4");
+    grad.addColorStop(0.84, "#3b82f6");
+    grad.addColorStop(1.0, "#7c3aed");
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 6);
+    ctx.clip();
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+
+    // Subtle animated plasma shimmer
+    for (let i = 0; i < 6; i++) {
+      const sx = x + ((state.time * 40 + i * (w / 6)) % w);
+      const shimmer = ctx.createLinearGradient(sx - 28, y, sx + 28, y);
+      shimmer.addColorStop(0, "rgba(255,255,255,0)");
+      shimmer.addColorStop(0.5, "rgba(255,255,255,0.12)");
+      shimmer.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = shimmer;
+      ctx.fillRect(sx - 28, y, 56, h);
+    }
+
+    // Darken slightly so lines pop
+    ctx.fillStyle = "rgba(4, 8, 16, 0.35)";
+    ctx.fillRect(x, y, w, h);
+
+    // Target absorption troughs
+    for (const b of spectro.bands) {
+      const tx = x + b.target * w;
+      ctx.fillStyle = "rgba(4, 6, 12, 0.85)";
+      ctx.fillRect(tx - 6, y, 12, h);
+
+      ctx.strokeStyle = b.matched ? "#34d399" : "rgba(255, 255, 255, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(tx, y);
+      ctx.lineTo(tx, y + h);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Player tunable light bands
+    spectro.bands.forEach((b, i) => {
+      const bx = x + b.value * w;
+      const isActive = i === spectro.activeBand;
+      const bandColor = b.matched ? "#34d399" : b.color;
+
+      ctx.shadowColor = bandColor;
+      ctx.shadowBlur = isActive ? 14 : 8;
+      ctx.strokeStyle = bandColor;
+      ctx.lineWidth = isActive ? 4 : 3;
+      ctx.beginPath();
+      ctx.moveTo(bx, y + 2);
+      ctx.lineTo(bx, y + h - 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Active handle triangle above bar
+      if (isActive) {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.moveTo(bx, y + 9);
+        ctx.lineTo(bx - 5, y + 2);
+        ctx.lineTo(bx + 5, y + 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+    });
+
+    ctx.restore();
+
+    // Crisp bar border
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 6);
+    ctx.stroke();
+
+    // Wavelength tick labels under bar
+    ctx.font = '600 9px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = "#7f9bb8";
+    ctx.textAlign = "center";
+    const nmLabels = ["700nm", "620nm", "550nm", "480nm", "400nm"];
+    nmLabels.forEach((lbl, idx) => {
+      const lx = x + (idx / (nmLabels.length - 1)) * w;
+      ctx.fillText(lbl, lx, y + h + 10);
+    });
+
+    ctx.restore();
+  }
+
   // ---- Render Step ----
   function render() {
     drawBackgroundGrid();
     if (state.mode === "PLAYING") {
       drawObstacles();
       drawPlayer();
+      drawSpectroscope();
     } else {
       drawCalibrationReticle();
     }
