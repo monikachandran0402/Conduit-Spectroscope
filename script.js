@@ -93,10 +93,10 @@
     }
 
     const labels = {
-      MENU: "PHASE 17 · MENU",
-      LEVEL_SELECT: "PHASE 17 · LEVELS",
-      INSTRUCTIONS: "PHASE 17 · BRIEFING",
-      EXIT: "PHASE 17 · STANDBY",
+      MENU: "PHASE 18 · MENU",
+      LEVEL_SELECT: "PHASE 18 · LEVELS",
+      INSTRUCTIONS: "PHASE 18 · BRIEFING",
+      EXIT: "PHASE 18 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
         state.selectedLevel === 1
           ? "TUTORIAL"
@@ -109,7 +109,7 @@
           : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 17";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 18";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -603,8 +603,8 @@
         { id: "P1", charge: 1, x: cx - 120, y: cy + 10, vx: 0, vy: 0, paired: false },
         { id: "N1", charge: -1, x: cx + 120, y: cy + 10, vx: 0, vy: 0, paired: false },
       ];
-    } else if (state.selectedLevel === 3) {
-      // 3 pairs for Plasma Network interconnected bridges
+    } else if (state.selectedLevel >= 3) {
+      // 3 pairs for Plasma Network / Reactor Overload interconnected bridges
       const dx = Math.min(220, state.width * 0.22);
       polarityBlocks = [
         { id: "P1", charge: 1, x: cx - dx, y: cy - 80, vx: 0, vy: 0, paired: false },
@@ -626,7 +626,7 @@
     }
     energyBridges = [];
     bridgePoints = [];
-    if (state.selectedLevel === 3) {
+    if (state.selectedLevel >= 3) {
       const rx = Math.min(185, state.width * 0.2);
       bridgePoints = [
         { x: cx - rx, y: cy + 25, radius: 34, label: "RELAY W", active: false },
