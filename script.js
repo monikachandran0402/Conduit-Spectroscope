@@ -93,10 +93,10 @@
     }
 
     const labels = {
-      MENU: "PHASE 13 · MENU",
-      LEVEL_SELECT: "PHASE 13 · LEVELS",
-      INSTRUCTIONS: "PHASE 13 · BRIEFING",
-      EXIT: "PHASE 13 · STANDBY",
+      MENU: "PHASE 14 · MENU",
+      LEVEL_SELECT: "PHASE 14 · LEVELS",
+      INSTRUCTIONS: "PHASE 14 · BRIEFING",
+      EXIT: "PHASE 14 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
         state.selectedLevel === 1
           ? "TUTORIAL"
@@ -107,7 +107,7 @@
           : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 13";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 14";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -541,8 +541,10 @@
     // Evaluate absorption line matching
     let totalScore = 0;
     let matchedCount = 0;
+    const distOffset = state.selectedLevel >= 3 ? disturbance.offset : 0;
     for (const b of spectro.bands) {
-      const err = Math.abs(b.value - b.target);
+      const effectiveTarget = Math.max(0.06, Math.min(0.94, b.target + distOffset));
+      const err = Math.abs(b.value - effectiveTarget);
       b.matched = err <= spectro.tolerance;
       if (b.matched) matchedCount += 1;
       totalScore += Math.max(0, 1 - err / 0.35);
@@ -980,11 +982,62 @@
     }
   }
 
+  // ---- Moving Spectral Disturbance (Level 3+) ----
+  const disturbance = {
+    x: 0,
+    width: 72,
+    active: false,
+    offset: 0,
+    warned: false,
+  };
+
+  function updateSpectralDisturbance() {
+    if (state.selectedLevel < 3) {
+      disturbance.active = false;
+      disturbance.offset = 0;
+      return;
+    }
+
+    const cycle = (state.time * 0.14) % 1;
+    disturbance.x = cycle * (state.width + disturbance.width * 2) - disturbance.width;
+    const nearCenter = Math.abs(disturbance.x - state.width / 2) < state.width * 0.22;
+    disturbance.active = nearCenter;
+
+    if (nearCenter) {
+      disturbance.offset = Math.sin(state.time * 1.6) * 0.055;
+      if (!disturbance.warned) {
+        disturbance.warned = true;
+        showFeedback("⚠ SPECTRAL DISTURBANCE — REALIGN BANDS", "#c084fc", 2.2);
+      }
+    } else {
+      disturbance.offset = 0;
+      disturbance.warned = false;
+    }
+  }
+
+  function drawSpectralDisturbance() {
+    if (state.selectedLevel < 3) return;
+    ctx.save();
+    const grad = ctx.createLinearGradient(
+      disturbance.x - disturbance.width,
+      0,
+      disturbance.x + disturbance.width,
+      0
+    );
+    grad.addColorStop(0, "rgba(192, 132, 252, 0)");
+    grad.addColorStop(0.5, disturbance.active ? "rgba(192, 132, 252, 0.22)" : "rgba(192, 132, 252, 0.09)");
+    grad.addColorStop(1, "rgba(192, 132, 252, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(disturbance.x - disturbance.width, 56, disturbance.width * 2, state.height - 150);
+    ctx.restore();
+  }
+
   // ---- Update Step ----
   function update(dt) {
     state.time += dt;
     if (state.mode === "PLAYING") {
       updatePlayer(dt);
+      updateSpectralDisturbance();
       updateSpectroscope(dt);
       updatePolaritySystem(dt);
       updateVoltageSurges(dt);
@@ -1235,8 +1288,10 @@
     ctx.fillRect(x, y, w, h);
 
     // Target absorption troughs
+    const distOffset = state.selectedLevel >= 3 ? disturbance.offset : 0;
     for (const b of spectro.bands) {
-      const tx = x + b.target * w;
+      const effectiveTarget = Math.max(0.06, Math.min(0.94, b.target + distOffset));
+      const tx = x + effectiveTarget * w;
       ctx.fillStyle = "rgba(4, 6, 12, 0.85)";
       ctx.fillRect(tx - 6, y, 12, h);
 
@@ -1626,6 +1681,7 @@
     drawBackgroundGrid();
     if (state.mode === "PLAYING") {
       drawObstacles();
+      drawSpectralDisturbance();
       drawVoltageSurges();
       drawMovingHazards();
       drawElementalLockAndTutorial();
