@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Conduit Spectroscope</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas" aria-label="Conduit Spectroscope game canvas">
+      Your browser does not support the HTML5 Canvas element.
+    </canvas>
+
+    <!-- HUD overlay shell (populated in later phases) -->
+    <div id="hud" aria-live="polite">
+      <div class="hud-left">
+        <span class="hud-title">CONDUIT SPECTROSCOPE</span>
+      </div>
+      <div class="hud-right">
+        <span id="hud-phase" class="hud-badge">PHASE 01 · READY</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
