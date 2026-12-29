@@ -93,15 +93,21 @@
     }
 
     const labels = {
-      MENU: "PHASE 10 · MENU",
-      LEVEL_SELECT: "PHASE 10 · LEVELS",
-      INSTRUCTIONS: "PHASE 10 · BRIEFING",
-      EXIT: "PHASE 10 · STANDBY",
+      MENU: "PHASE 11 · MENU",
+      LEVEL_SELECT: "PHASE 11 · LEVELS",
+      INSTRUCTIONS: "PHASE 11 · BRIEFING",
+      EXIT: "PHASE 11 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
-        state.selectedLevel === 1 ? "TUTORIAL" : state.selectedLevel === 2 ? "SPLIT LANES" : "ACTIVE"
+        state.selectedLevel === 1
+          ? "TUTORIAL"
+          : state.selectedLevel === 2
+          ? "SPLIT LANES"
+          : state.selectedLevel === 3
+          ? "PLASMA NETWORK"
+          : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 10";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 11";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -253,6 +259,15 @@
         { x: cx - 18, y: cy + 28, w: 36, h: 100, label: "WALL" },
         { x: cx - spreadX - 40, y: cy - 22, w: 80, h: 44, label: "L-01" },
         { x: cx + spreadX - 40, y: cy - 22, w: 80, h: 44, label: "R-02" },
+      ];
+    } else if (state.selectedLevel === 3) {
+      // Plasma Network substation layout
+      obstacles = [
+        { x: cx - 44, y: cy - 22, w: 88, h: 44, label: "HUB" },
+        { x: cx - spreadX - 36, y: cy - 44, w: 72, h: 36, label: "SUB-W" },
+        { x: cx + spreadX - 36, y: cy - 44, w: 72, h: 36, label: "SUB-E" },
+        { x: cx - spreadX - 24, y: cy + spreadY - 60, w: 48, h: 48, label: "N-01" },
+        { x: cx + spreadX - 24, y: cy + spreadY - 60, w: 48, h: 48, label: "N-02" },
       ];
     } else {
       obstacles = [
@@ -523,6 +538,17 @@
         { id: "P1", charge: 1, x: cx - 120, y: cy + 10, vx: 0, vy: 0, paired: false },
         { id: "N1", charge: -1, x: cx + 120, y: cy + 10, vx: 0, vy: 0, paired: false },
       ];
+    } else if (state.selectedLevel === 3) {
+      // 3 pairs for Plasma Network interconnected bridges
+      const dx = Math.min(220, state.width * 0.22);
+      polarityBlocks = [
+        { id: "P1", charge: 1, x: cx - dx, y: cy - 80, vx: 0, vy: 0, paired: false },
+        { id: "N1", charge: -1, x: cx - dx + 95, y: cy + 60, vx: 0, vy: 0, paired: false },
+        { id: "P2", charge: 1, x: cx - 45, y: cy + 95, vx: 0, vy: 0, paired: false },
+        { id: "N2", charge: -1, x: cx + 45, y: cy + 95, vx: 0, vy: 0, paired: false },
+        { id: "P3", charge: 1, x: cx + dx, y: cy - 80, vx: 0, vy: 0, paired: false },
+        { id: "N3", charge: -1, x: cx + dx - 95, y: cy + 60, vx: 0, vy: 0, paired: false },
+      ];
     } else {
       const dx = Math.min(200, state.width * 0.2);
       const dy = Math.min(90, state.height * 0.14);
@@ -638,6 +664,13 @@
         { x: state.width / 2 - offX, y: 112, radius: 26, label: "LOCK A-01" },
         { x: state.width / 2 + offX, y: 112, radius: 26, label: "LOCK B-02" },
       ];
+    } else if (state.selectedLevel === 3) {
+      const offX = Math.min(220, state.width * 0.24);
+      levelState.targets = [
+        { x: state.width / 2 - offX, y: 112, radius: 25, label: "LOCK A-01" },
+        { x: state.width / 2, y: 112, radius: 25, label: "LOCK B-02" },
+        { x: state.width / 2 + offX, y: 112, radius: 25, label: "LOCK C-03" },
+      ];
     } else {
       levelState.targets = [
         { x: state.width / 2, y: 112, radius: 28, label: "LOCK A-01" },
@@ -646,7 +679,7 @@
   }
 
   function updateLevelState() {
-    const requiredBridges = state.selectedLevel === 2 ? 2 : 1;
+    const requiredBridges = state.selectedLevel === 3 ? 3 : state.selectedLevel === 2 ? 2 : 1;
     const hasBridges = energyBridges.length >= requiredBridges;
     levelState.lock.unlocked = spectro.locked && hasBridges;
 
@@ -656,6 +689,14 @@
       levelState.targets[0].y = 112;
       levelState.targets[1].x = state.width / 2 + offX;
       levelState.targets[1].y = 112;
+    } else if (state.selectedLevel === 3) {
+      const offX = Math.min(220, state.width * 0.24);
+      levelState.targets[0].x = state.width / 2 - offX;
+      levelState.targets[0].y = 112;
+      levelState.targets[1].x = state.width / 2;
+      levelState.targets[1].y = 112;
+      levelState.targets[2].x = state.width / 2 + offX;
+      levelState.targets[2].y = 112;
     } else {
       levelState.targets[0].x = state.width / 2;
       levelState.targets[0].y = 112;
@@ -1263,6 +1304,24 @@
 
   function drawElementalLockAndTutorial() {
     const unlocked = levelState.lock.unlocked;
+
+    // Interconnected energy paths for Level 3 Plasma Network
+    if (state.selectedLevel === 3) {
+      const hubX = state.width / 2;
+      const hubY = state.height / 2;
+      ctx.save();
+      ctx.strokeStyle = unlocked ? "rgba(52, 211, 153, 0.55)" : "rgba(56, 232, 255, 0.16)";
+      ctx.lineWidth = unlocked ? 2.5 : 1.5;
+      ctx.setLineDash(unlocked ? [] : [6, 6]);
+      for (const tgt of levelState.targets) {
+        ctx.beginPath();
+        ctx.moveTo(hubX, hubY);
+        ctx.lineTo(tgt.x, tgt.y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
 
     // Draw all elemental lock portals for this level
     for (const tgt of levelState.targets) {
