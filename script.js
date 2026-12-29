@@ -67,13 +67,17 @@
     ui.btnHudMenu.classList.toggle("hidden", mode !== "PLAYING");
 
     const labels = {
-      MENU: "PHASE 02 · MENU",
-      LEVEL_SELECT: "PHASE 02 · LEVELS",
-      INSTRUCTIONS: "PHASE 02 · BRIEFING",
-      EXIT: "PHASE 02 · STANDBY",
+      MENU: "PHASE 03 · MENU",
+      LEVEL_SELECT: "PHASE 03 · LEVELS",
+      INSTRUCTIONS: "PHASE 03 · BRIEFING",
+      EXIT: "PHASE 03 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ACTIVE`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 02";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 03";
+
+    if (mode === "PLAYING") {
+      resetPlayer();
+    }
   }
 
   function bindMenu() {
@@ -143,9 +147,187 @@
     });
   }
 
+  // ---- Player & Arena Entities ----
+  const player = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    radius: 18,
+    accel: 1900,
+    maxSpeed: 310,
+    friction: 8.5,
+    angle: 0,
+    collisionFlash: 0,
+    pulseTimer: 0,
+    trail: [],
+  };
+
+  // Sample solid conduit obstacles (normalized to viewport center)
+  let obstacles = [];
+
+  function buildObstacles() {
+    const cx = state.width / 2;
+    const cy = state.height / 2;
+    const spreadX = Math.min(260, state.width * 0.24);
+    const spreadY = Math.min(160, state.height * 0.22);
+
+    obstacles = [
+      { x: cx - spreadX - 50, y: cy - spreadY - 22, w: 100, h: 44, label: "C-01" },
+      { x: cx + spreadX - 50, y: cy - spreadY - 22, w: 100, h: 44, label: "C-02" },
+      { x: cx - spreadX - 24, y: cy + spreadY - 40, w: 48, h: 80, label: "C-03" },
+      { x: cx + spreadX - 24, y: cy + spreadY - 40, w: 48, h: 80, label: "C-04" },
+      { x: cx - 36, y: cy - 36, w: 72, h: 72, label: "CORE" },
+    ];
+  }
+
+  function resetPlayer() {
+    player.x = state.width / 2;
+    player.y = state.height / 2 + Math.min(140, state.height * 0.24);
+    player.vx = 0;
+    player.vy = 0;
+    player.collisionFlash = 0;
+    player.pulseTimer = 0;
+    player.trail = [];
+    buildObstacles();
+  }
+
+  function resolveCircleRect(circle, rect) {
+    const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.h));
+
+    const dx = circle.x - closestX;
+    const dy = circle.y - closestY;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq >= circle.radius * circle.radius) return false;
+
+    const dist = Math.sqrt(distSq);
+    if (dist > 0.0001) {
+      const overlap = circle.radius - dist;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      circle.x += nx * overlap;
+      circle.y += ny * overlap;
+
+      // Cancel velocity component going into the wall for smooth sliding
+      const vn = circle.vx * nx + circle.vy * ny;
+      if (vn < 0) {
+        circle.vx -= vn * nx;
+        circle.vy -= vn * ny;
+      }
+    } else {
+      // Fallback if center is inside rect
+      circle.y = rect.y - circle.radius;
+    }
+    return true;
+  }
+
+  function updatePlayer(dt) {
+    // Keyboard input vector
+    let ix = 0;
+    let iy = 0;
+    if (state.input.keys.has("KeyW") || state.input.keys.has("ArrowUp")) iy -= 1;
+    if (state.input.keys.has("KeyS") || state.input.keys.has("ArrowDown")) iy += 1;
+    if (state.input.keys.has("KeyA") || state.input.keys.has("ArrowLeft")) ix -= 1;
+    if (state.input.keys.has("KeyD") || state.input.keys.has("ArrowRight")) ix += 1;
+
+    // Normalize diagonal movement
+    if (ix !== 0 || iy !== 0) {
+      const len = Math.hypot(ix, iy);
+      ix /= len;
+      iy /= len;
+      player.vx += ix * player.accel * dt;
+      player.vy += iy * player.accel * dt;
+    }
+
+    // Apply smooth friction/damping
+    const damp = Math.exp(-player.friction * dt);
+    player.vx *= damp;
+    player.vy *= damp;
+
+    // Clamp max speed
+    const speed = Math.hypot(player.vx, player.vy);
+    if (speed > player.maxSpeed) {
+      const scale = player.maxSpeed / speed;
+      player.vx *= scale;
+      player.vy *= scale;
+    }
+
+    // Integrate position
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    // Boundary collision
+    const pad = player.radius + 8;
+    const topPad = player.radius + 56; // keep clear of top HUD
+    let hit = false;
+    if (player.x < pad) {
+      player.x = pad;
+      player.vx = Math.max(0, player.vx);
+      hit = true;
+    } else if (player.x > state.width - pad) {
+      player.x = state.width - pad;
+      player.vx = Math.min(0, player.vx);
+      hit = true;
+    }
+    if (player.y < topPad) {
+      player.y = topPad;
+      player.vy = Math.max(0, player.vy);
+      hit = true;
+    } else if (player.y > state.height - pad) {
+      player.y = state.height - pad;
+      player.vy = Math.min(0, player.vy);
+      hit = true;
+    }
+
+    // Obstacle collisions
+    for (const obs of obstacles) {
+      if (resolveCircleRect(player, obs)) {
+        hit = true;
+      }
+    }
+
+    if (hit) {
+      player.collisionFlash = 0.18;
+    } else {
+      player.collisionFlash = Math.max(0, player.collisionFlash - dt);
+    }
+
+    // Smooth mouse aim
+    const targetAngle = Math.atan2(
+      state.input.mouse.y - player.y,
+      state.input.mouse.x - player.x
+    );
+    let diff = targetAngle - player.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    player.angle += diff * Math.min(1, dt * 14);
+
+    // Mouse pulse emission
+    if (state.input.mouse.down) {
+      player.pulseTimer = 0.12;
+    } else {
+      player.pulseTimer = Math.max(0, player.pulseTimer - dt);
+    }
+
+    // Motion trail
+    if (speed > 20) {
+      player.trail.push({ x: player.x, y: player.y, alpha: 0.45 });
+      if (player.trail.length > 14) player.trail.shift();
+    }
+    for (let i = player.trail.length - 1; i >= 0; i--) {
+      player.trail[i].alpha -= dt * 1.8;
+      if (player.trail[i].alpha <= 0) player.trail.splice(i, 1);
+    }
+  }
+
   // ---- Update Step ----
   function update(dt) {
     state.time += dt;
+    if (state.mode === "PLAYING") {
+      updatePlayer(dt);
+    }
   }
 
   // ---- Render Helpers ----
@@ -229,10 +411,111 @@
     }
   }
 
+  function drawObstacles() {
+    for (const obs of obstacles) {
+      ctx.save();
+      ctx.fillStyle = "rgba(14, 24, 42, 0.9)";
+      ctx.strokeStyle = "rgba(56, 232, 255, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner accent label
+      ctx.fillStyle = "rgba(132, 160, 189, 0.75)";
+      ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(obs.label, obs.x + obs.w / 2, obs.y + obs.h / 2);
+      ctx.restore();
+    }
+  }
+
+  function drawPlayer() {
+    // Motion trail
+    for (const t of player.trail) {
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, player.radius * 0.55 * t.alpha + 4, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(56, 232, 255, ${t.alpha * 0.45})`;
+      ctx.fill();
+    }
+
+    // Spectral aim beam on mouse press (or subtle guide)
+    const beamLen = player.pulseTimer > 0 ? 340 : 110;
+    const endX = player.x + Math.cos(player.angle) * beamLen;
+    const endY = player.y + Math.sin(player.angle) * beamLen;
+
+    ctx.save();
+    const grad = ctx.createLinearGradient(player.x, player.y, endX, endY);
+    if (player.pulseTimer > 0) {
+      grad.addColorStop(0, "rgba(56, 232, 255, 0.95)");
+      grad.addColorStop(0.5, "rgba(155, 109, 255, 0.65)");
+      grad.addColorStop(1, "rgba(155, 109, 255, 0)");
+      ctx.lineWidth = 4;
+    } else {
+      grad.addColorStop(0, "rgba(56, 232, 255, 0.35)");
+      grad.addColorStop(1, "rgba(56, 232, 255, 0)");
+      ctx.lineWidth = 1.5;
+    }
+    ctx.strokeStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Player body
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.rotate(player.angle);
+
+    // Outer glow / collision flash ring
+    ctx.beginPath();
+    ctx.arc(0, 0, player.radius + 4, 0, Math.PI * 2);
+    ctx.strokeStyle =
+      player.collisionFlash > 0
+        ? "rgba(255, 92, 124, 0.9)"
+        : "rgba(56, 232, 255, 0.45)";
+    ctx.lineWidth = player.collisionFlash > 0 ? 2.5 : 1.5;
+    ctx.stroke();
+
+    // Chassis circle
+    ctx.beginPath();
+    ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#0d1a2d";
+    ctx.fill();
+    ctx.strokeStyle = "#38e8ff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Directional visor wedge
+    ctx.beginPath();
+    ctx.moveTo(player.radius + 2, 0);
+    ctx.lineTo(4, -8);
+    ctx.lineTo(4, 8);
+    ctx.closePath();
+    ctx.fillStyle = "#38e8ff";
+    ctx.fill();
+
+    // Glowing spectral core
+    ctx.beginPath();
+    ctx.arc(-2, 0, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = player.pulseTimer > 0 ? "#ffffff" : "#9b6dff";
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   // ---- Render Step ----
   function render() {
     drawBackgroundGrid();
-    drawCalibrationReticle();
+    if (state.mode === "PLAYING") {
+      drawObstacles();
+      drawPlayer();
+    } else {
+      drawCalibrationReticle();
+    }
   }
 
   // ---- Main Loop ----
@@ -253,10 +536,14 @@
   // ---- Bootstrap ----
   function init() {
     resizeCanvas();
+    buildObstacles();
     bindInput();
     bindMenu();
     setMode("MENU");
-    window.addEventListener("resize", resizeCanvas);
+    window.addEventListener("resize", () => {
+      resizeCanvas();
+      buildObstacles();
+    });
 
     state.running = true;
     requestAnimationFrame(loop);
