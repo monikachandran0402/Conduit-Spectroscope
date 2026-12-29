@@ -93,10 +93,10 @@
     }
 
     const labels = {
-      MENU: "PHASE 12 · MENU",
-      LEVEL_SELECT: "PHASE 12 · LEVELS",
-      INSTRUCTIONS: "PHASE 12 · BRIEFING",
-      EXIT: "PHASE 12 · STANDBY",
+      MENU: "PHASE 13 · MENU",
+      LEVEL_SELECT: "PHASE 13 · LEVELS",
+      INSTRUCTIONS: "PHASE 13 · BRIEFING",
+      EXIT: "PHASE 13 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
         state.selectedLevel === 1
           ? "TUTORIAL"
@@ -107,7 +107,7 @@
           : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 12";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 13";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -560,6 +560,7 @@
   };
   let polarityBlocks = [];
   let energyBridges = [];
+  let bridgePoints = [];
   let draggedBlock = null;
 
   function initPolarityBlocks() {
@@ -594,6 +595,15 @@
       ];
     }
     energyBridges = [];
+    bridgePoints = [];
+    if (state.selectedLevel === 3) {
+      const rx = Math.min(185, state.width * 0.2);
+      bridgePoints = [
+        { x: cx - rx, y: cy + 25, radius: 34, label: "RELAY W", active: false },
+        { x: cx, y: cy + 90, radius: 34, label: "RELAY C", active: false },
+        { x: cx + rx, y: cy + 25, radius: 34, label: "RELAY E", active: false },
+      ];
+    }
     draggedBlock = null;
   }
 
@@ -676,6 +686,13 @@
           }
         }
       }
+    }
+
+    // Update interconnected bridge relay points
+    for (const bp of bridgePoints) {
+      bp.active = polarityBlocks.some(
+        (blk) => blk.paired && Math.hypot(blk.x - bp.x, blk.y - bp.y) <= bp.radius + 34
+      );
     }
   }
 
@@ -767,6 +784,13 @@
           break;
         }
       }
+    }
+
+    // Update interconnected bridge relay points
+    for (const bp of bridgePoints) {
+      bp.active = polarityBlocks.some(
+        (blk) => blk.paired && Math.hypot(blk.x - bp.x, blk.y - bp.y) <= bp.radius + 34
+      );
     }
   }
 
@@ -864,6 +888,13 @@
           showFeedback("VOLTAGE SURGE HIT! WAIT FOR SAFE WINDOW", "#ff5c7c", 2.0);
         }
       }
+    }
+
+    // Update interconnected bridge relay points
+    for (const bp of bridgePoints) {
+      bp.active = polarityBlocks.some(
+        (blk) => blk.paired && Math.hypot(blk.x - bp.x, blk.y - bp.y) <= bp.radius + 34
+      );
     }
   }
 
@@ -1270,6 +1301,28 @@
   }
 
   function drawPolaritySystem() {
+    // Draw interconnected bridge relay points first
+    for (const bp of bridgePoints) {
+      ctx.save();
+      ctx.translate(bp.x, bp.y);
+      ctx.beginPath();
+      ctx.arc(0, 0, bp.radius, 0, Math.PI * 2);
+      ctx.fillStyle = bp.active ? "rgba(16, 185, 129, 0.16)" : "rgba(14, 24, 42, 0.45)";
+      ctx.fill();
+      ctx.strokeStyle = bp.active ? "#34d399" : "rgba(56, 232, 255, 0.35)";
+      ctx.lineWidth = bp.active ? 2 : 1.5;
+      ctx.setLineDash(bp.active ? [] : [5, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = bp.active ? "#34d399" : "rgba(148, 163, 184, 0.85)";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(bp.label, 0, bp.radius + 10);
+      ctx.restore();
+    }
+
     // Draw stable energy bridges first (behind blocks)
     for (const br of energyBridges) {
       const { a, b } = br;
