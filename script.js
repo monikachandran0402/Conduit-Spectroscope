@@ -67,15 +67,15 @@
     ui.btnHudMenu.classList.toggle("hidden", mode !== "PLAYING");
 
     const labels = {
-      MENU: "PHASE 08 · MENU",
-      LEVEL_SELECT: "PHASE 08 · LEVELS",
-      INSTRUCTIONS: "PHASE 08 · BRIEFING",
-      EXIT: "PHASE 08 · STANDBY",
+      MENU: "PHASE 09 · MENU",
+      LEVEL_SELECT: "PHASE 09 · LEVELS",
+      INSTRUCTIONS: "PHASE 09 · BRIEFING",
+      EXIT: "PHASE 09 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
         state.selectedLevel === 1 ? "TUTORIAL" : state.selectedLevel === 2 ? "SPLIT LANES" : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 08";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 09";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -83,9 +83,10 @@
       initPolarityBlocks();
       initElementalLock();
       initVoltageSurges();
+      initMovingHazards();
       showFeedback(
         state.selectedLevel === 2
-          ? "LEVEL 02: LOCK SPECTRUM & BUILD 2 BRIDGES ACROSS SPLIT LANES"
+          ? "LEVEL 02: DODGE MOVING HAZARDS · FAST SURGES · TIGHT ALIGNMENT"
           : "AVOID ACTIVE VOLTAGE SURGES · PAIR + AND − BLOCKS",
         "#38e8ff",
         4.0
@@ -398,6 +399,7 @@
     spectro.dragging = false;
     spectro.locked = false;
     spectro.matchScore = 0;
+    spectro.tolerance = level >= 2 ? 0.018 : 0.028;
     spectro.bands = [
       { id: 1, name: "H-α", color: "#ff5c7c", value: 0.1, target: targets[0], matched: false },
       { id: 2, name: "O-III", color: "#38e8ff", value: 0.35, target: targets[1], matched: false },
@@ -658,14 +660,14 @@
     const spreadY = Math.min(160, state.height * 0.22);
 
     if (state.selectedLevel === 2) {
-      // Offset dual-lane voltage surges
+      // Faster offset dual-lane voltage surges
       voltageSurges = [
         {
           x1: cx - spreadX + 40,
           y1: cy - 68,
           x2: cx - 18,
           y2: cy - 68,
-          cycle: 3.8,
+          cycle: 2.6,
           offset: 0.0,
           phase: "IDLE",
         },
@@ -674,8 +676,8 @@
           y1: cy - 68,
           x2: cx + spreadX - 40,
           y2: cy - 68,
-          cycle: 3.8,
-          offset: 1.9,
+          cycle: 2.6,
+          offset: 1.3,
           phase: "IDLE",
         },
       ];
@@ -710,9 +712,11 @@
 
     for (const s of voltageSurges) {
       const t = (state.time + s.offset) % s.cycle;
-      if (t < 1.8) {
+      const idleEnd = s.cycle * 0.42;
+      const warnEnd = s.cycle * 0.68;
+      if (t < idleEnd) {
         s.phase = "IDLE";
-      } else if (t < 2.8) {
+      } else if (t < warnEnd) {
         s.phase = "WARN";
       } else {
         s.phase = "ACTIVE";
@@ -732,6 +736,88 @@
     }
   }
 
+  // ---- Moving Hazards (Level 2+) ----
+  let movingHazards = [];
+
+  function initMovingHazards() {
+    movingHazards = [];
+    if (state.selectedLevel < 2) return;
+
+    const cx = state.width / 2;
+    const cy = state.height / 2;
+    const laneOffset = Math.min(130, state.width * 0.14);
+
+    movingHazards = [
+      {
+        cx: cx - laneOffset,
+        cy: cy + 10,
+        ampX: 0,
+        ampY: 85,
+        speed: 2.1,
+        phase: 0,
+        radius: 14,
+        x: cx - laneOffset,
+        y: cy + 10,
+      },
+      {
+        cx: cx + laneOffset,
+        cy: cy + 10,
+        ampX: 0,
+        ampY: 85,
+        speed: 2.1,
+        phase: Math.PI,
+        radius: 14,
+        x: cx + laneOffset,
+        y: cy + 10,
+      },
+    ];
+  }
+
+  function updateMovingHazards() {
+    for (const h of movingHazards) {
+      h.x = h.cx + Math.sin(state.time * h.speed + h.phase) * h.ampX;
+      h.y = h.cy + Math.cos(state.time * h.speed + h.phase) * h.ampY;
+
+      const dx = player.x - h.x;
+      const dy = player.y - h.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < player.radius + h.radius && dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        player.vx = nx * 260;
+        player.vy = ny * 260;
+        player.x += nx * 10;
+        player.y += ny * 10;
+        player.collisionFlash = 0.3;
+        showFeedback("MOVING HAZARD HIT! STAY CLEAR OF DRONES", "#ff5c7c", 1.8);
+      }
+    }
+  }
+
+  function drawMovingHazards() {
+    for (const h of movingHazards) {
+      ctx.save();
+      ctx.translate(h.x, h.y);
+
+      ctx.shadowColor = "#ff5c7c";
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = "rgba(65, 16, 28, 0.92)";
+      ctx.strokeStyle = "#ff5c7c";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#ffe4e6";
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   // ---- Update Step ----
   function update(dt) {
     state.time += dt;
@@ -740,6 +826,7 @@
       updateSpectroscope(dt);
       updatePolaritySystem(dt);
       updateVoltageSurges(dt);
+      updateMovingHazards();
       updateLevelState();
     }
   }
@@ -1338,6 +1425,7 @@
     if (state.mode === "PLAYING") {
       drawObstacles();
       drawVoltageSurges();
+      drawMovingHazards();
       drawElementalLockAndTutorial();
       drawPolaritySystem();
       drawPlayer();
