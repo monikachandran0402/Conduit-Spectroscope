@@ -93,10 +93,10 @@
     }
 
     const labels = {
-      MENU: "PHASE 16 · MENU",
-      LEVEL_SELECT: "PHASE 16 · LEVELS",
-      INSTRUCTIONS: "PHASE 16 · BRIEFING",
-      EXIT: "PHASE 16 · STANDBY",
+      MENU: "PHASE 17 · MENU",
+      LEVEL_SELECT: "PHASE 17 · LEVELS",
+      INSTRUCTIONS: "PHASE 17 · BRIEFING",
+      EXIT: "PHASE 17 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
         state.selectedLevel === 1
           ? "TUTORIAL"
@@ -109,7 +109,7 @@
           : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 16";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 17";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -182,7 +182,7 @@
         if (e.code === "Digit1") spectro.activeBand = 0;
         if (e.code === "Digit2") spectro.activeBand = 1;
         if (e.code === "Digit3") spectro.activeBand = 2;
-        if (e.code === "Tab" && state.selectedLevel === 3) {
+        if (e.code === "Tab" && state.selectedLevel >= 3) {
           e.preventDefault();
           selectSpectroTarget((spectro.activeTargetIdx + 1) % 3);
         }
@@ -459,21 +459,38 @@
   };
 
   const TARGET_PATTERNS = [
-    [0.16, 0.44, 0.72], // LOCK A-01
-    [0.28, 0.56, 0.84], // LOCK B-02
-    [0.12, 0.62, 0.90], // LOCK C-03
+    [0.16, 0.44, 0.72], // LOCK A-01 / SPEC-A
+    [0.28, 0.56, 0.84], // LOCK B-02 / SPEC-B
+    [0.12, 0.62, 0.90], // LOCK C-03 / SPEC-C
+  ];
+
+  // Independent band positions per assembly for Level 4+
+  let savedAssemblyBands = [
+    [0.1, 0.35, 0.65],
+    [0.15, 0.4, 0.7],
+    [0.08, 0.5, 0.8],
   ];
 
   function selectSpectroTarget(idx) {
-    if (state.selectedLevel !== 3) return;
+    if (state.selectedLevel < 3) return;
+    // Save current band positions before switching
+    if (spectro.bands.length === 3) {
+      savedAssemblyBands[spectro.activeTargetIdx] = spectro.bands.map((b) => b.value);
+    }
     spectro.activeTargetIdx = idx % TARGET_PATTERNS.length;
     const pat = TARGET_PATTERNS[spectro.activeTargetIdx];
+    const saved = savedAssemblyBands[spectro.activeTargetIdx];
     spectro.bands.forEach((b, i) => {
       b.target = pat[i];
+      b.value = saved[i];
       b.matched = false;
     });
+    if (state.selectedLevel === 4) {
+      spectro.tolerance = [0.018, 0.016, 0.014][spectro.activeTargetIdx];
+    }
     spectro.locked = false;
-    showFeedback(`TUNING ${levelState.targets[spectro.activeTargetIdx]?.label || "TARGET"}`, "#38e8ff", 1.8);
+    const label = levelState.targets[spectro.activeTargetIdx]?.label || `SPEC-${spectro.activeTargetIdx + 1}`;
+    showFeedback(`ACTIVE ASSEMBLY: ${label}`, "#38e8ff", 1.8);
   }
 
   function initSpectroscope(level) {
