@@ -18,9 +18,102 @@
         <span class="hud-title">CONDUIT SPECTROSCOPE</span>
       </div>
       <div class="hud-right">
-        <span id="hud-phase" class="hud-badge">PHASE 01 · READY</span>
+        <span id="hud-phase" class="hud-badge">PHASE 02 · MENU</span>
+        <button id="btn-hud-menu" class="hud-btn hidden" type="button">MENU</button>
       </div>
     </div>
+
+    <!-- Main Menu Overlay -->
+    <section id="main-menu" class="overlay-screen" aria-label="Main menu">
+      <div class="menu-card">
+        <p class="menu-eyebrow">OPTICAL SPECTRUM LAB</p>
+        <h1 class="menu-title">CONDUIT<br><span>SPECTROSCOPE</span></h1>
+        <p class="menu-subtitle">Route, split, and align spectral beams through precision conduits.</p>
+
+        <nav class="menu-actions" aria-label="Game navigation">
+          <button id="btn-play" class="sci-btn sci-btn-primary" type="button">PLAY</button>
+          <button id="btn-levels" class="sci-btn" type="button">LEVEL SELECTION</button>
+          <button id="btn-instructions" class="sci-btn" type="button">INSTRUCTIONS</button>
+          <button id="btn-exit" class="sci-btn sci-btn-danger" type="button">EXIT</button>
+        </nav>
+
+        <p class="menu-footer">SYSTEM v0.2 · HTML5 CANVAS</p>
+      </div>
+    </section>
+
+    <!-- Level Selection Overlay -->
+    <section id="level-select-panel" class="overlay-screen hidden" aria-label="Level selection">
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2 class="panel-title">LEVEL SELECTION</h2>
+          <span class="panel-tag">SECTOR 01</span>
+        </div>
+
+        <div id="level-grid" class="level-grid">
+          <button class="level-tile" type="button" data-level="1">
+            <span class="level-num">01</span>
+            <span class="level-name">FIRST LIGHT</span>
+          </button>
+          <button class="level-tile" type="button" data-level="2">
+            <span class="level-num">02</span>
+            <span class="level-name">REFLECTION</span>
+          </button>
+          <button class="level-tile" type="button" data-level="3">
+            <span class="level-num">03</span>
+            <span class="level-name">DUAL PRISM</span>
+          </button>
+          <button class="level-tile" type="button" data-level="4">
+            <span class="level-num">04</span>
+            <span class="level-name">SPECTRUM SPLIT</span>
+          </button>
+          <button class="level-tile" type="button" data-level="5">
+            <span class="level-num">05</span>
+            <span class="level-name">INTERFERENCE</span>
+          </button>
+          <button class="level-tile" type="button" data-level="6">
+            <span class="level-num">06</span>
+            <span class="level-name">RESONANCE</span>
+          </button>
+        </div>
+
+        <div class="panel-footer">
+          <button class="sci-btn btn-back" type="button">BACK TO MENU</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Instructions Overlay -->
+    <section id="instructions-panel" class="overlay-screen hidden" aria-label="Instructions">
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2 class="panel-title">INSTRUCTIONS</h2>
+          <span class="panel-tag">BRIEFING</span>
+        </div>
+
+        <ul class="instructions-list">
+          <li><strong>OBJECTIVE:</strong> Direct each colored light beam from the emitter into its matching spectroscope receiver.</li>
+          <li><strong>CONTROLS:</strong> Use mouse click / drag to select and rotate mirrors, prisms, and optical conduits.</li>
+          <li><strong>SHORTCUTS:</strong> Press <code>ESC</code> to return to the main menu during gameplay.</li>
+          <li><strong>SPECTRUM:</strong> Combine or split wavelengths carefully to energize all locked receivers.</li>
+        </ul>
+
+        <div class="panel-footer">
+          <button class="sci-btn btn-back" type="button">BACK TO MENU</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Exit Overlay -->
+    <section id="exit-panel" class="overlay-screen hidden" aria-label="Exit confirmation">
+      <div class="panel-card panel-compact">
+        <h2 class="panel-title">DISCONNECT?</h2>
+        <p class="panel-text">Session is ready to close. You can safely close this browser tab or return to the main menu.</p>
+        <div class="panel-actions-row">
+          <button id="btn-confirm-exit" class="sci-btn sci-btn-danger" type="button">EXIT SESSION</button>
+          <button class="sci-btn btn-back" type="button">CANCEL</button>
+        </div>
+      </div>
+    </section>
   </div>
 
   <script src="script.js"></script>
