@@ -309,6 +309,20 @@ body {
   transform: translateY(-2px);
 }
 
+.level-tile.locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+
+.level-tile.locked:hover,
+.level-tile.locked:focus-visible {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--border-subtle);
+  background: rgba(14, 24, 40, 0.78);
+}
+
 .level-num {
   font-size: 1.25rem;
   font-weight: 800;

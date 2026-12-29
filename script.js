@@ -25,6 +25,7 @@
 
   const ui = {
     hudPhase: document.getElementById("hud-phase"),
+    btnHudRestart: document.getElementById("btn-hud-restart"),
     btnHudMenu: document.getElementById("btn-hud-menu"),
     mainMenu: document.getElementById("main-menu"),
     levelPanel: document.getElementById("level-select-panel"),
@@ -49,11 +50,31 @@
     running: false,
     mode: "MENU", // MENU | LEVEL_SELECT | INSTRUCTIONS | EXIT | PLAYING
     selectedLevel: 1,
+    highestUnlocked: Math.max(1, Number(localStorage.getItem("conduit_unlocked_level")) || 1),
     input: {
       keys: new Set(),
       mouse: { x: 0, y: 0, down: false },
     },
   };
+
+  // ---- Level Unlocking Helpers ----
+  function refreshLevelTiles() {
+    ui.levelTiles.forEach((tile) => {
+      const lvl = Number(tile.dataset.level) || 1;
+      const locked = lvl > state.highestUnlocked;
+      tile.classList.toggle("locked", locked);
+      tile.disabled = locked;
+      tile.title = locked ? `Complete Level ${lvl - 1} to unlock` : `Play Level ${lvl}`;
+    });
+  }
+
+  function unlockNextLevel(completedLevel) {
+    if (completedLevel >= state.highestUnlocked && completedLevel < 6) {
+      state.highestUnlocked = completedLevel + 1;
+      localStorage.setItem("conduit_unlocked_level", String(state.highestUnlocked));
+      refreshLevelTiles();
+    }
+  }
 
   // ---- Screen Management ----
   function setMode(mode, level = state.selectedLevel) {
@@ -65,17 +86,22 @@
     ui.instructionsPanel.classList.toggle("hidden", mode !== "INSTRUCTIONS");
     ui.exitPanel.classList.toggle("hidden", mode !== "EXIT");
     ui.btnHudMenu.classList.toggle("hidden", mode !== "PLAYING");
+    ui.btnHudRestart.classList.toggle("hidden", mode !== "PLAYING");
+
+    if (mode === "LEVEL_SELECT") {
+      refreshLevelTiles();
+    }
 
     const labels = {
-      MENU: "PHASE 09 · MENU",
-      LEVEL_SELECT: "PHASE 09 · LEVELS",
-      INSTRUCTIONS: "PHASE 09 · BRIEFING",
-      EXIT: "PHASE 09 · STANDBY",
+      MENU: "PHASE 10 · MENU",
+      LEVEL_SELECT: "PHASE 10 · LEVELS",
+      INSTRUCTIONS: "PHASE 10 · BRIEFING",
+      EXIT: "PHASE 10 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ${
         state.selectedLevel === 1 ? "TUTORIAL" : state.selectedLevel === 2 ? "SPLIT LANES" : "ACTIVE"
       }`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 09";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 10";
 
     if (mode === "PLAYING") {
       resetPlayer();
@@ -100,6 +126,7 @@
     ui.btnInstructions.addEventListener("click", () => setMode("INSTRUCTIONS"));
     ui.btnExit.addEventListener("click", () => setMode("EXIT"));
     ui.btnHudMenu.addEventListener("click", () => setMode("MENU"));
+    ui.btnHudRestart.addEventListener("click", () => setMode("PLAYING", state.selectedLevel));
 
     ui.backButtons.forEach((btn) => {
       btn.addEventListener("click", () => setMode("MENU"));
@@ -108,9 +135,12 @@
     ui.levelTiles.forEach((tile) => {
       tile.addEventListener("click", () => {
         const lvl = Number(tile.dataset.level) || 1;
+        if (lvl > state.highestUnlocked) return;
         setMode("PLAYING", lvl);
       });
     });
+
+    refreshLevelTiles();
 
     ui.btnConfirmExit.addEventListener("click", () => {
       // Browsers may block window.close() for tabs not opened by script
@@ -144,6 +174,9 @@
         if (e.code === "Digit1") spectro.activeBand = 0;
         if (e.code === "Digit2") spectro.activeBand = 1;
         if (e.code === "Digit3") spectro.activeBand = 2;
+        if (e.code === "KeyR") {
+          setMode("PLAYING", state.selectedLevel);
+        }
         if (e.code === "KeyN" && levelState.complete) {
           const next = state.selectedLevel < 6 ? state.selectedLevel + 1 : 1;
           setMode("PLAYING", next);
@@ -633,6 +666,14 @@
         const dist = Math.hypot(player.x - tgt.x, player.y - tgt.y);
         if (dist <= player.radius + tgt.radius + 8) {
           levelState.complete = true;
+          unlockNextLevel(state.selectedLevel);
+          showFeedback(
+            state.selectedLevel < 6
+              ? `LEVEL ${String(state.selectedLevel).padStart(2, "0")} COMPLETE · LEVEL ${String(state.selectedLevel + 1).padStart(2, "0")} UNLOCKED!`
+              : "ALL LEVELS COMPLETE!",
+            "#34d399",
+            4.5
+          );
           break;
         }
       }
