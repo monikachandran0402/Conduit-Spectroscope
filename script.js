@@ -67,17 +67,18 @@
     ui.btnHudMenu.classList.toggle("hidden", mode !== "PLAYING");
 
     const labels = {
-      MENU: "PHASE 04 · MENU",
-      LEVEL_SELECT: "PHASE 04 · LEVELS",
-      INSTRUCTIONS: "PHASE 04 · BRIEFING",
-      EXIT: "PHASE 04 · STANDBY",
+      MENU: "PHASE 05 · MENU",
+      LEVEL_SELECT: "PHASE 05 · LEVELS",
+      INSTRUCTIONS: "PHASE 05 · BRIEFING",
+      EXIT: "PHASE 05 · STANDBY",
       PLAYING: `LEVEL ${String(state.selectedLevel).padStart(2, "0")} · ACTIVE`,
     };
-    ui.hudPhase.textContent = labels[mode] || "PHASE 04";
+    ui.hudPhase.textContent = labels[mode] || "PHASE 05";
 
     if (mode === "PLAYING") {
       resetPlayer();
       initSpectroscope(state.selectedLevel);
+      initPolarityBlocks();
     }
   }
 
@@ -143,8 +144,14 @@
       state.input.mouse.x = e.clientX - rect.left;
       state.input.mouse.y = e.clientY - rect.top;
 
-      if (state.mode === "PLAYING" && spectro.dragging) {
-        dragSpectroBand(state.input.mouse.x);
+      if (state.mode === "PLAYING") {
+        if (spectro.dragging) {
+          dragSpectroBand(state.input.mouse.x);
+        } else if (draggedBlock) {
+          draggedBlock.x = state.input.mouse.x;
+          draggedBlock.y = state.input.mouse.y;
+          clampPolarityBlock(draggedBlock);
+        }
       }
     });
 
@@ -152,12 +159,16 @@
       state.input.mouse.down = true;
       if (state.mode === "PLAYING") {
         tryStartSpectroDrag(state.input.mouse.x, state.input.mouse.y);
+        if (!spectro.dragging) {
+          tryStartBlockDrag(state.input.mouse.x, state.input.mouse.y);
+        }
       }
     });
 
     window.addEventListener("pointerup", () => {
       state.input.mouse.down = false;
       spectro.dragging = false;
+      draggedBlock = null;
     });
   }
 
@@ -432,12 +443,121 @@
     spectro.locked = matchedCount === spectro.bands.length;
   }
 
+  // ---- Polarity Blocks & Energy Bridges ----
+  const POLARITY_CFG = {
+    size: 40,
+    pairDistance: 155,
+    repelDistance: 84,
+  };
+  let polarityBlocks = [];
+  let energyBridges = [];
+  let draggedBlock = null;
+
+  function initPolarityBlocks() {
+    const cx = state.width / 2;
+    const cy = state.height / 2 - 20;
+    const dx = Math.min(200, state.width * 0.2);
+    const dy = Math.min(90, state.height * 0.14);
+
+    polarityBlocks = [
+      { id: "P1", charge: 1, x: cx - dx, y: cy - dy, vx: 0, vy: 0, paired: false },
+      { id: "N1", charge: -1, x: cx - dx + 115, y: cy + dy, vx: 0, vy: 0, paired: false },
+      { id: "P2", charge: 1, x: cx + dx, y: cy + dy, vx: 0, vy: 0, paired: false },
+      { id: "N2", charge: -1, x: cx + dx - 115, y: cy - dy, vx: 0, vy: 0, paired: false },
+    ];
+    energyBridges = [];
+    draggedBlock = null;
+  }
+
+  function clampPolarityBlock(b) {
+    const half = POLARITY_CFG.size / 2;
+    const minY = 64 + half;
+    const maxY = Math.max(minY + 10, spectro.rect.y - 44 - half);
+    b.x = Math.max(half + 12, Math.min(state.width - half - 12, b.x));
+    b.y = Math.max(minY, Math.min(maxY, b.y));
+  }
+
+  function tryStartBlockDrag(mx, my) {
+    const half = POLARITY_CFG.size / 2;
+    for (let i = polarityBlocks.length - 1; i >= 0; i--) {
+      const b = polarityBlocks[i];
+      if (Math.abs(mx - b.x) <= half + 4 && Math.abs(my - b.y) <= half + 4) {
+        draggedBlock = b;
+        return;
+      }
+    }
+  }
+
+  function updatePolaritySystem(dt) {
+    const half = POLARITY_CFG.size / 2;
+
+    // Player can push blocks
+    for (const b of polarityBlocks) {
+      if (b === draggedBlock) {
+        b.vx = 0;
+        b.vy = 0;
+        continue;
+      }
+      const dx = b.x - player.x;
+      const dy = b.y - player.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = player.radius + half * 0.9;
+      if (dist > 0.001 && dist < minDist) {
+        const push = (minDist - dist);
+        const nx = dx / dist;
+        const ny = dy / dist;
+        b.x += nx * push * 0.7;
+        b.y += ny * push * 0.7;
+        player.x -= nx * push * 0.3;
+        player.y -= ny * push * 0.3;
+      }
+      clampPolarityBlock(b);
+      b.paired = false;
+    }
+
+    // Opposite-polarity pairing & same-polarity gentle repulsion
+    energyBridges = [];
+    for (let i = 0; i < polarityBlocks.length; i++) {
+      for (let j = i + 1; j < polarityBlocks.length; j++) {
+        const a = polarityBlocks[i];
+        const b = polarityBlocks[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.001) continue;
+
+        if (a.charge !== b.charge) {
+          if (dist <= POLARITY_CFG.pairDistance) {
+            a.paired = true;
+            b.paired = true;
+            energyBridges.push({ a, b, dist });
+          }
+        } else if (dist < POLARITY_CFG.repelDistance) {
+          const repel = (POLARITY_CFG.repelDistance - dist) * 2.2 * dt;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          if (a !== draggedBlock) {
+            a.x -= nx * repel;
+            a.y -= ny * repel;
+            clampPolarityBlock(a);
+          }
+          if (b !== draggedBlock) {
+            b.x += nx * repel;
+            b.y += ny * repel;
+            clampPolarityBlock(b);
+          }
+        }
+      }
+    }
+  }
+
   // ---- Update Step ----
   function update(dt) {
     state.time += dt;
     if (state.mode === "PLAYING") {
       updatePlayer(dt);
       updateSpectroscope(dt);
+      updatePolaritySystem(dt);
     }
   }
 
@@ -748,11 +868,94 @@
     ctx.restore();
   }
 
+  function drawPolaritySystem() {
+    // Draw stable energy bridges first (behind blocks)
+    for (const br of energyBridges) {
+      const { a, b } = br;
+      ctx.save();
+      const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+      grad.addColorStop(0, a.charge > 0 ? "#ff6b6b" : "#38bdf8");
+      grad.addColorStop(0.5, "#34d399");
+      grad.addColorStop(1, b.charge > 0 ? "#ff6b6b" : "#38bdf8");
+
+      // Outer bridge glow
+      ctx.strokeStyle = grad;
+      ctx.globalAlpha = 0.28 + Math.sin(state.time * 6) * 0.08;
+      ctx.lineWidth = 16;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      // Stable core rail
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      // Animated energy pulse dot
+      const t = (state.time * 0.8) % 1;
+      const px = a.x + (b.x - a.x) * t;
+      const py = a.y + (b.y - a.y) * t;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bridge label
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2 - 12;
+      ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = "#34d399";
+      ctx.textAlign = "center";
+      ctx.fillText("STABLE BRIDGE", mx, my);
+      ctx.restore();
+    }
+
+    // Draw polarity blocks
+    const half = POLARITY_CFG.size / 2;
+    for (const b of polarityBlocks) {
+      const isPos = b.charge > 0;
+      const color = isPos ? "#ff6b6b" : "#38bdf8";
+
+      ctx.save();
+      ctx.translate(b.x, b.y);
+
+      if (b.paired) {
+        ctx.shadowColor = "#34d399";
+        ctx.shadowBlur = 16;
+      } else {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = b === draggedBlock ? 18 : 10;
+      }
+
+      ctx.fillStyle = isPos ? "rgba(62, 18, 28, 0.92)" : "rgba(12, 34, 56, 0.92)";
+      ctx.strokeStyle = b.paired ? "#34d399" : color;
+      ctx.lineWidth = b === draggedBlock ? 2.5 : 2;
+      ctx.beginPath();
+      ctx.roundRect(-half, -half, POLARITY_CFG.size, POLARITY_CFG.size, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = b.paired ? "#d1fae5" : color;
+      ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(isPos ? "+" : "−", 0, 1);
+
+      ctx.restore();
+    }
+  }
+
   // ---- Render Step ----
   function render() {
     drawBackgroundGrid();
     if (state.mode === "PLAYING") {
       drawObstacles();
+      drawPolaritySystem();
       drawPlayer();
       drawSpectroscope();
     } else {
